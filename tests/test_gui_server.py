@@ -888,3 +888,11 @@ def test_xyz_from_feather_refuses_a_same_named_other_file(client, tmp_path):
     xyz.write_text("2\n\nC 0 0 0\nO 0 0 1.2\n", encoding="utf-8")
     r = client.post("/xyz_from_feather", json={"filepath": str(xyz), "name": "mol1", "expect_size": xyz.stat().st_size + 5})
     assert r.status_code == 409
+
+
+def test_short_angle_names_renames_only_angle_columns():
+    import pandas as pd
+    gs = pytest.importorskip("M2_data_extractor.gui_server")
+    dx = gs._load_descriptor_extractor()
+    df = pd.DataFrame([[1.0, 2.0, 3.0, 4.0]], columns=["0_angle_[3, 1, 2]", "0_dihedral_[2, 1, 4, 7]", "B1_1-2", "0_angle_x"])
+    assert list(dx.short_angle_names(df).columns) == ["angle_3-1-2", "dihedral_2-1-4-7", "B1_1-2", "0_angle_x"]

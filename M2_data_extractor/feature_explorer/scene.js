@@ -50,6 +50,18 @@
 
   // ---------- labels: the first candidate spot that overlaps least ----------
   const FS = { lab: 12, th: 13, vl: 11.5, key: 10.5, mark: 9, dpn: 14, alab: 8 };
+  // the value of a label without its symbol: what follows the symbol's closing tspan, else what follows eq; null when there is no number
+  function valueOnly(s, eq) {
+    const i = s.lastIndexOf('<tspan dy="-2.6">');
+    let v;
+    if (i >= 0) v = s.slice(i + 17).replace(/<\/tspan>/g, '');
+    else {
+      const j = s.lastIndexOf('</tspan>'), rest = j >= 0 ? s.slice(j + 8) : s, k = rest.indexOf(eq || ' ');
+      v = k >= 0 ? rest.slice(k + (eq || ' ').length) : '';
+    }
+    v = v.trim();
+    return /\d/.test(v) ? v : null;
+  }
   class Placer {
     // shift: {key: [dx, dy]} — where the reader has dragged a label, as an offset from where
     // the placer would have put it, so a nudge survives the figure being turned or re-measured
@@ -81,6 +93,7 @@
       return c;
     }
     put(cands, s, cls, attrs = '', anchor = null) {
+      if (this.valuesOnly && !/\bmk\b/.test(cls)) { s = valueOnly(s, this.eq); if (!s) return ''; }
       let best = null;
       // with no leader to follow, a label has to sit on the thing it names: pull it back towards it
       const pull = this.leaders === false && anchor ? 0.9 : 0;
@@ -479,6 +492,7 @@
 
     // ---- the structures, far to near, all in one depth order ----
     const items = [], hits = [], lab = new Placer(W, H, K, L.labShift || {}, sty.leaders !== false), pick = opt.pick || {};
+    lab.valuesOnly = sty.names === false && sty.values !== false; lab.eq = ink0.eq;   // style.names false: values without their symbols
     structs.forEach((t) => {
       const op = t.primary ? (sty.primaryOpacity ?? 1) : sty.overlayOpacity, opa = op < 1 ? ` opacity="${f1(op * 100) / 100}"` : '';
       const tint = !t.primary && sty.overlay === 'tint';
@@ -800,9 +814,9 @@
       if (sty.featureLabels !== false) jobs.push([2, () => {
         const q = pr(rim[kL]);
         return lab.put([[q[0] - 10, q[1] - 6, 'end'], [q[0] + 10, q[1] - 6, 'start'], [q[0], q[1] - 14, 'middle'], [q[0], q[1] + 16, 'middle']],
-          V ? `&#952;${eq}${r.angle.toFixed(1)}&#176;` : '&#952;', 'th', fill(col), q);
+          V ? `${cn.name ? esc(cn.name) : '&#952;'}${eq}${r.angle.toFixed(1)}&#176;` : (cn.name ? esc(cn.name) : '&#952;'), 'th', fill(col), q);   // name: a page where θ means something else
       }]);
-      legend.push({ col, text: `cone at ${esc(M0.el[cn.apex - 1])}${cn.apex}  &#952; ${r.angle.toFixed(1)}&#176;` });
+      legend.push({ col, text: `cone at ${esc(M0.el[cn.apex - 1])}${cn.apex}  ${cn.name ? esc(cn.name) : '&#952;'} ${r.angle.toFixed(1)}&#176;` });
     });
     (L.vburs || []).forEach((bv) => {
       if (typeof Vbur === 'undefined') return;
@@ -844,8 +858,8 @@
           `<text class="dpn" x="${f1(p[0])}" y="${f1(p[1] + 5)}" text-anchor="middle" font-size="${f1(FS.dpn * K)}" fill="${ink[k]}">${k}&#770;</text>`);
         lab.along(po, pr(tip)); lab.circles.push([p[0], p[1], 8]);
       });
-      const muTip = add(O, scl(dpx.mu, muScale));
-      if (sh.mu !== false) lab.along(po, pr(muTip), 5);      // the mu arrow keeps the projection labels off it
+      const A = DL.at || O, pa = pr(A), muTip = add(A, scl(dpx.mu, muScale));   // DL.at: the arrow moved, the frame not
+      if (sh.mu !== false) lab.along(pa, pr(muTip), 5);      // the mu arrow keeps the projection labels off it
       axs.forEach(([k, b, comp]) => {
         if (!sh[k]) return;
         const foot = add(O, scl(b, comp * muScale));
@@ -857,20 +871,22 @@
           jobs.push([8, () => lab.put([[pn[0], pn[1] + 5, 'middle'], [pf[0] + 12, pf[1] + 4, 'start'], [pf[0] - 12, pf[1] + 4, 'end'],
             [pf[0], pf[1] - 12, 'middle'], [pf[0], pf[1] + 20, 'middle']], `${k}&#770;`, 'dpn', fill(ink[k]))]);
         }
-        over.push(ln(O, foot, 'dp-comp', ink[k], ` marker-end="${mk(ink[k])}"`), ln(muTip, foot, 'dp-drop', ink.mu));
+        over.push(ln(O, foot, 'dp-comp', ink[k], ` marker-end="${mk(ink[k])}"`));
+        if (!DL.at) over.push(ln(muTip, foot, 'dp-drop', ink.mu));       // the drop lines only meet when the arrow starts at the origin
         const p = pr(foot), mid = pr(add(O, scl(b, comp * muScale * 0.55)));
         jobs.push([9, () => lab.put([[mid[0], mid[1] - 11, 'middle'], [mid[0], mid[1] + 20, 'middle'],
           [p[0] + 9, p[1] + 4, 'start'], [p[0] - 9, p[1] + 4, 'end'], [p[0], p[1] + 17, 'middle'], [p[0], p[1] - 10, 'middle']],
           `&#956;<tspan dy="2.6" font-size="0.75em">${k}</tspan>${V ? `<tspan dy="-2.6"> ${(Math.abs(comp) < 0.005 ? 0 : comp).toFixed(2)} D</tspan>` : ''}`, 'lab mu', fill(ink[k]))]);
       });
       if (sh.mu !== false) {
-        over.push(ln(O, muTip, 'dp-mu', ink.mu, ` marker-end="${mk(ink.mu)}"`));
+        over.push(ln(A, muTip, 'dp-mu', ink.mu, ` marker-end="${mk(ink.mu)}"`));
+        if (DL.at) over.push(`<circle class="dp-at" cx="${f1(pa[0])}" cy="${f1(pa[1])}" r="3.6" stroke="${ink.mu}"/>`);
         if (sty.dipoleArrow === 'chemistry') {                        // the crossed tail that marks the positive end
-          const po2 = pr(O), pt2 = pr(muTip), ax2 = [pt2[0] - po2[0], pt2[1] - po2[1]];
+          const po2 = pr(A), pt2 = pr(muTip), ax2 = [pt2[0] - po2[0], pt2[1] - po2[1]];
           const an = Math.hypot(ax2[0], ax2[1]) || 1, cx2 = po2[0] + ax2[0] / an * 7, cy2 = po2[1] + ax2[1] / an * 7;
           over.push(`<line class="dp-mu" x1="${f1(cx2 - -ax2[1] / an * 5)}" y1="${f1(cy2 - ax2[0] / an * 5)}" x2="${f1(cx2 + -ax2[1] / an * 5)}" y2="${f1(cy2 + ax2[0] / an * 5)}" stroke="${ink.mu}"/>`);
         }
-        lab.along(po, pr(muTip));
+        lab.along(pa, pr(muTip));
         const p = pr(muTip);
         jobs.push([10, () => lab.put([[p[0] + 9, p[1] - 4, 'start'], [p[0] - 9, p[1] - 4, 'end'], [p[0], p[1] - 12, 'middle'], [p[0], p[1] + 18, 'middle']],
           V ? `&#956; ${dpx.total.toFixed(2)} D` : '&#956;', 'lab mu', fill(ink.mu), p)]);
@@ -909,7 +925,9 @@
       const q = t && t.charges && t.charges[q0.type] && t.charges[q0.type][q0.i];
       if (q == null || !t.P[q0.i] || (q0.onStruct && t.hidden.has(q0.i))) return;
       const [x, y] = t.P[q0.i], r = rbOf(t, q0.i), colr = ink.mono ? ink.text : q0.color, d = r + 10;
-      over.push(`<circle class="q-ring" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 4)}" stroke="${colr}"/>`);
+      if (q0.soft) under.push(`<circle class="mk-halo" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 5)}" fill="${colr}"/>`),
+        over.push(`<circle class="mk-ring" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 2.5)}" stroke="${colr}"/>`);
+      else over.push(`<circle class="q-ring" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 4)}" stroke="${colr}"/>`);
       lab.circles.push([x, y, r + 8]);
       jobs.push([11, () => lab.put([[x + d, y - d * 0.4, 'start'], [x - d, y - d * 0.4, 'end'], [x, y - d - 4, 'middle'], [x, y + d + 12, 'middle'],
         [x + d, y + d, 'start'], [x - d, y + d, 'end']],
@@ -917,12 +935,33 @@
     });
 
     (L.arrows || []).forEach((w) => over.push(ln(w.from, w.to, 'dp-ax', w.color || ink0.text, ` marker-end="${mk(w.color || ink0.text)}"`)));
+    // L.shapes {pts [[x,y,z]...], color, close, fill, op (fill opacity), w (stroke width), dash, so (stroke opacity), arrow, under,
+    // text, at [x,y,z]}: angle bows, planes, dimension and vibration arrows the host computes; under: behind the atoms
+    (L.shapes || []).forEach((g) => {
+      if (!Array.isArray(g.pts) || !g.pts.length) return;
+      const col = ink0.mono ? ink0.text : (g.color || ink0.text);
+      if (g.pts.length > 1 && (g.w !== 0 || g.fill)) {                 // w 0 and no fill: a label alone
+      const d = 'M' + g.pts.map((p) => { const q = pr(p); return f1(q[0]) + ',' + f1(q[1]); }).join(' L') + (g.close ? ' Z' : '');
+      (g.under ? under : over).push(`<path class="sh" d="${d}" stroke="${col}" fill="${g.fill ? col : 'none'}"`
+        + (g.op != null ? ` fill-opacity="${g.op}"` : '') + ` stroke-width="${g.w != null ? g.w : 1.4}"` + (g.dash ? ` stroke-dasharray="${g.dash}"` : '')
+        + (g.so != null ? ` stroke-opacity="${g.so}"` : '') + (g.arrow ? ` marker-end="${mk(col)}"` : '') + '/>');
+      }
+      if (g.text && g.at) {
+        const p = pr(g.at);
+        jobs.push([12, () => lab.put([[p[0], p[1] - 6, 'middle'], [p[0], p[1] + 14, 'middle'], [p[0] + 8, p[1] + 4, 'start'], [p[0] - 8, p[1] + 4, 'end'],
+          [p[0], p[1] - 20, 'middle'], [p[0], p[1] + 28, 'middle']], esc(g.text), 'lab mk', fill(col), p)]);
+      }
+    });
     (L.marks || []).forEach((m) => {
       const t = m.onStruct ? structs.find((s) => s.id === m.onStruct) : structs[0];
       if (!t || !t.P || m.atoms.some((i) => !t.P[i] || t.hidden.has(i))) return;
       const pts = m.atoms.map((i) => t.P[i]), colr = ink0.mono ? ink0.text : m.color, cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-      over.push(`<polyline class="mk-line" points="${pts.map((p) => f1(p[0]) + ',' + f1(p[1])).join(' ')}" stroke="${colr}"/>`);
-      if (m.ring) m.atoms.forEach((i) => over.push(`<circle class="q-ring" cx="${f1(t.P[i][0])}" cy="${f1(t.P[i][1])}" r="${f1(rbOf(t, i) + 4)}" stroke="${colr}"/>`));
+      over.push(`<polyline class="mk-line${m.soft ? ' soft' : ''}" points="${pts.map((p) => f1(p[0]) + ',' + f1(p[1])).join(' ')}" stroke="${colr}"/>`);
+      // soft: a faint glow behind the atom and a hairline ring, for picks that should not compete with the constructions
+      if (m.ring && m.soft) m.atoms.forEach((i) => { const c = `cx="${f1(t.P[i][0])}" cy="${f1(t.P[i][1])}"`;
+        under.push(`<circle class="mk-halo" ${c} r="${f1(rbOf(t, i) + 5)}" fill="${colr}"/>`);
+        over.push(`<circle class="mk-ring" ${c} r="${f1(rbOf(t, i) + 2.5)}" stroke="${colr}"/>`); });
+      else if (m.ring) m.atoms.forEach((i) => over.push(`<circle class="q-ring" cx="${f1(t.P[i][0])}" cy="${f1(t.P[i][1])}" r="${f1(rbOf(t, i) + 4)}" stroke="${colr}"/>`));
       if (m.text) jobs.push([12, () => lab.put([[cx, cy - 12, 'middle'], [cx, cy + 20, 'middle'], [cx + 14, cy + 4, 'start'], [cx - 14, cy + 4, 'end'], [cx, cy - 26, 'middle'], [cx, cy + 34, 'middle'],
         [cx + 26, cy - 12, 'start'], [cx - 26, cy - 12, 'end'], [cx + 26, cy + 20, 'start'], [cx - 26, cy + 20, 'end'], [cx, cy - 40, 'middle'], [cx, cy + 48, 'middle'],
         [cx + 40, cy - 26, 'start'], [cx - 40, cy - 26, 'end'], [cx + 40, cy + 34, 'start'], [cx - 40, cy + 34, 'end'], [cx, cy - 54, 'middle'], [cx, cy + 62, 'middle']], esc(m.text), 'lab mk', fill(colr), [cx, cy])]);
@@ -975,6 +1014,7 @@
       if (L.primaryName) legend.push({ col: '#6B7482', text: `${esc(L.primaryName)} (measured)` });
       structs.slice(1).forEach((t) => legend.push({ col: sty.overlay === 'tint' ? t.color : '#B9C0CA', text: esc(t.name) + (t.rmsd != null ? ` · RMSD ${t.rmsd.toFixed(3)} &#8491;` : '') }));
     }
+    L.legendOut = legend.map((e) => e.text);     // read by a framing page that lists the values as text
     if (L.legend !== false && legend.length) {
       const dy = 15 * K;
       legend.forEach((e, k) => {
@@ -1052,6 +1092,11 @@
 .scene .sx-ring{fill:none;stroke-width:1.3}
 .scene .sx-touch{fill:none;stroke-width:1.1}
 .scene .mk-line{fill:none;stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
+.scene .mk-line.soft{stroke-width:1.3;stroke-dasharray:3 4;opacity:.65}
+.scene .mk-halo{stroke:none;opacity:.2}
+.scene .mk-ring{fill:none;stroke-width:1.1;opacity:.6}
+.scene .sh{stroke-linecap:round;stroke-linejoin:round}
+.scene .dp-at{fill:#FFFFFF;stroke-width:1.6}
 .scene .lk-line{fill:none;stroke-width:1;stroke-dasharray:0.5 3.5;stroke-linecap:round;opacity:.75}
 .scene text.alab-st{stroke-width:2px}
 .scene .dp-ax{stroke-width:2.4;stroke-linecap:round}

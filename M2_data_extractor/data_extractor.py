@@ -216,6 +216,7 @@ FEATURE_SET_ALIASES = {
     'stretch threshold': 'stretch',
     'stretch': 'stretch',
     'upper stretch': 'upper_stretch',
+    'upper bend': 'upper_bend',
     'bending vibration': 'bending',
     'bending': 'bending',
     'bend threshold': 'bend',
@@ -230,6 +231,9 @@ FEATURE_SET_ALIASES = {
     'bond angle': 'bond_angle',
     'bond length': 'bond_length',
     'drop atoms': 'drop_atoms',
+    'buried volume radius': 'bv_radius',
+    'buried volume': 'buried_volume',
+    'cone angle': 'cone_angle',
     'center atoms': 'center_atoms',
     'indices to move center': 'center_atoms',   # older desktop-GUI wording
 }
@@ -1449,15 +1453,20 @@ class Molecule:
     #         return max_frequency_vibration
 
     def get_bend_vibration_single(self, atom_pair: List[int], threshold: Optional[float] = None,
-                                  min_share: Optional[float] = 0.3) -> pd.DataFrame:
+                                  min_share: Optional[float] = 0.3,
+                                  upper_threshold: Optional[float] = None) -> pd.DataFrame:
         """The bending mode of the two end atoms about their shared centre.
 
         ``min_share``: a mode is considered only if at least this share of its motion sits on the
         two ends and their common neighbours; otherwise the largest cross product can belong to
         an unrelated mode. ``None`` restores the behaviour before October 2026. When no mode
         qualifies the row is NaN.
+
+        ``upper_threshold``: top of the window, default ``BEND_MAX_FREQUENCY`` (1800). Above it sit
+        the X-H stretches, which for two H on one centre win the cross product over the bend.
         """
         threshold = BEND_MIN_FREQUENCY if threshold is None else threshold
+        upper_threshold = BEND_MAX_FREQUENCY if upper_threshold is None else upper_threshold
         atom_pair = [int(a) for a in atom_pair]
         if len(atom_pair) == 3:          # an angle a-b-c (the forms GUI picks triplets): bend its two ends
             atom_pair = [atom_pair[0], atom_pair[2]]
@@ -1473,10 +1482,12 @@ class Molecule:
             )
 
         # vibration_dict keys are 1-based (vibration_atom_<n>), like atom_pair
-        extended_df = extended_df_for_stretch(self.vibration_dict, self.info_df, atom_pair, threshold)
+        extended_df = extended_df_for_stretch(self.vibration_dict, self.info_df, atom_pair, threshold,
+                                              upper_threshold)
 
         if extended_df.empty:
-            raise ValueError(f"[get_bend_vibration_single] No modes found above threshold {threshold} for {self.molecule_name}")
+            raise ValueError(f"[get_bend_vibration_single] No modes in the window {threshold}-{upper_threshold} "
+                             f"for {self.molecule_name}")
 
         cross = np.cross(extended_df[[0, 1, 2]].to_numpy(float), extended_df[[3, 4, 5]].to_numpy(float))
         extended_df['Cross_mag'] = [np.linalg.norm(c) for c in cross]
@@ -1500,7 +1511,8 @@ class Molecule:
         )
         return max_frequency_vibration
 
-    def get_bend_vibration(self, atom_pairs: List[str], threshold: Optional[float] = None) -> pd.DataFrame:
+    def get_bend_vibration(self, atom_pairs: List[str], threshold: Optional[float] = None,
+                           upper_threshold: Optional[float] = None) -> pd.DataFrame:
         """"
 
         Finds the bending frequency for a pair of atoms in a molecule.
@@ -1519,12 +1531,13 @@ class Molecule:
         
         if isinstance(atom_pairs[0], (list, tuple, np.ndarray)):
             # If atom_pairs is a list of pairs, process each pair individually and concatenate the results
-            vibration_list = [self.get_bend_vibration_single(list(pair), threshold) for pair in atom_pairs]
+            vibration_list = [self.get_bend_vibration_single(list(pair), threshold, upper_threshold=upper_threshold)
+                              for pair in atom_pairs]
             vibration_df = pd.concat(vibration_list, axis=0)
             return vibration_df
         else:
             # If atom_pairs is a single pair, just process that pair
-            return self.get_bend_vibration_single(atom_pairs, threshold)
+            return self.get_bend_vibration_single(atom_pairs, threshold, upper_threshold=upper_threshold)
 
 
 
@@ -2170,7 +2183,35 @@ class Molecules():
                 
                 pass
         return dict_to_horizontal_df(bond_length_dict)
-    
+
+    def _position_sterics(self, atoms, what, measure):
+        """One row per molecule of ``measure(symbols, coords, atom)`` for each picked atom (1-based)."""
+        atoms = [int(a) for a in np.ravel(atoms)]
+        rows = {}
+        for molecule in self.molecules:
+            el, X = molecule.xyz_df['atom'].tolist(), molecule.coordinates_array
+            row = {}
+            for a in atoms:
+                try:
+                    row.update(measure(el, X, a))
+                except Exception as e:
+                    print(f'Error: {molecule.molecule_name} {what} could not be processed: {e}')
+            rows[molecule.molecule_name] = row
+        return pd.DataFrame.from_dict(rows, orient='index')
+
+    def get_buried_volume_dict(self, atoms, radius=3.5):
+        """%Vbur in a sphere of ``radius`` Å around each atom: metal_complex.buried_volume (Bondi x 1.17, the
+        centre atom skipped), the number the 3D view writes. Columns vbur_<atom>_r<radius>."""
+        from M2_data_extractor.metal_complex import buried_volume
+        radius = float(radius or 3.5)
+        return self._position_sterics(atoms, 'Buried volume', lambda el, X, a: {
+            f'vbur_{a}_r{radius:g}': buried_volume(el, X, X[a - 1], radius=radius)})
+
+    def get_cone_angle_dict(self, atoms):
+        """Exact cone angle from each apex atom over every other atom (CRC radii, as morfeus). Columns cone_angle_<atom>."""
+        from extractor_utils.cone_angle import cone_angle
+        return self._position_sterics(atoms, 'Cone angle', lambda el, X, a: {f'cone_angle_{a}': cone_angle(el, X, a)})
+
     def get_stretch_vibration_dict(self, atom_pairs, threshold=None, upper_threshold=None):
         """
         Returns a dictionary with the stretch vibrations calculated for the specified atom pairs.
@@ -2267,16 +2308,16 @@ class Molecules():
                 pass
         return charge_dict_to_horizontal_df(charge_diff_dict)
     
-    def get_bend_vibration_dict(self, atom_pairs, threshold=None):
+    def get_bend_vibration_dict(self, atom_pairs, threshold=None, upper_threshold=None):
         bending_dict = {}
 
         for molecule in self.molecules:
             molecule_results = []
-            
+
             for pair in as_pairs(atom_pairs):
                 try:
                     # Call a version that handles a SINGLE pair
-                    res = molecule.get_bend_vibration_single(pair, threshold)
+                    res = molecule.get_bend_vibration_single(pair, threshold, upper_threshold=upper_threshold)
                     molecule_results.append(res)
                 except Exception as e:
                     # Log that this specific pair failed, but keep going
@@ -2408,13 +2449,16 @@ class Molecules():
         feature_steps = [
             ('ring', lambda a: self.get_ring_vibration_dict(a)),
             ('stretching', lambda a: self.get_stretch_vibration_dict(a, (answers.get('stretch') or [None])[0], (answers.get('upper_stretch') or [None])[0])),
-            ('bending', lambda a: self.get_bend_vibration_dict(a, (answers.get('bend') or [None])[0])),
+            ('bending', lambda a: self.get_bend_vibration_dict(a, (answers.get('bend') or [None])[0],
+                                                               (answers.get('upper_bend') or [None])[0])),
             ('dipole', lambda a: self.get_dipole_dict(a, center_atoms=answers.get('center_atoms') or None)),
             ('charges', lambda a: self.get_charge_df_dict(a)),
             ('charge_diff', lambda a: self.get_charge_diff_df_dict(a)),
             ('sterimol', lambda a: self.get_sterimol_dict(a, radii=radii, drop_atoms=answers.get('drop_atoms', []))),
             ('bond_angle', lambda a: self.get_bond_angle_dict(a)),
             ('bond_length', lambda a: self.get_bond_length_dict(a)),
+            ('buried_volume', lambda a: self.get_buried_volume_dict(a, radius=(answers.get('bv_radius') or [3.5])[0])),
+            ('cone_angle', lambda a: self.get_cone_angle_dict(a)),
         ]
 
         # --- 3. Apply all extraction steps ---

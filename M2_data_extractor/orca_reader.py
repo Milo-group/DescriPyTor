@@ -4,7 +4,9 @@ What it carries, from the last block of each kind in the file: the final geometr
 ENERGY), the dipole (Total Dipole Moment, converted to Debye as the Gaussian feathers store it), every charge
 population ORCA printed (Mulliken, Loewdin, Hirshfeld), the isotropic polarizability, and the vibrations of a
 frequency job (normal modes, wavenumbers, IR intensities; the six zero modes left out, as Gaussian prints none).
-NBO and CM5 charges are Gaussian's: an ORCA file has none, so those descriptors are not offered for it.
+NBO natural charges are read when ORCA was run with the external NBO interface (the `NBO` keyword plus NBOEXE
+in ~/.orcarc), which writes NBO's own "Summary of Natural Population Analysis" block into the .out file; a run
+without it simply has no "nbo" key. CM5 charges are Gaussian's: an ORCA file has none.
 
     from M2_data_extractor.orca_reader import read_orca, is_orca_output
     payload = read_orca("job.out")      # {"molecule": {"atoms": [...]}, "properties": {...}, "charges": {...}, ...}
@@ -60,6 +62,28 @@ def _hirshfeld(lines, n):
     return None
 
 
+def _nbo(lines, n):
+    """Natural charges from NBO's "Summary of Natural Population Analysis" block, or None.
+
+    Written by the external NBO program when ORCA is run with the NBO keyword. Rows look like
+    "    C  1    0.68988      1.99999     3.27640    0.03372     5.31012" -- element, index, then the
+    Natural Charge, so the charge is the third field. The header is 4 lines of column titles and a rule.
+    """
+    i = _last(lines, "Summary of Natural Population Analysis:")
+    if i is None:
+        return None
+    for j in range(i, min(i + 12, len(lines))):          # find the dashed rule that opens the table
+        if set(lines[j].strip()) == {"-"}:
+            out = []
+            for ln in lines[j + 1:j + 1 + n]:
+                m = re.match(r"\s*[A-Za-z]{1,2}\s+\d+\s+(-?\d+\.\d+)", ln)
+                if not m:
+                    return None
+                out.append(float(m.group(1)))
+            return out if len(out) == n else None
+    return None
+
+
 def _number(lines, title, field=-1):
     i = _last(lines, title)
     if i is None:
@@ -100,6 +124,8 @@ def read_orca(path):
     charges = {key: q for title, key in _POPULATIONS if (q := _population(lines, title, n)) is not None}
     if (h := _hirshfeld(lines, n)) is not None:
         charges["hirshfeld"] = h
+    if (q := _nbo(lines, n)) is not None:
+        charges["nbo"] = q
 
     ir = {}                                       # IR SPECTRUM rows are "mode: freq eps Int ...", by ORCA's mode number
     i = _last(lines, "IR SPECTRUM")

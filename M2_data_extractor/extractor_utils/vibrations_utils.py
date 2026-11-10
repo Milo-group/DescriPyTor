@@ -8,10 +8,14 @@ import networkx as nx
 from utils.help_functions import *
 
 # One definition of the vibration windows (cm^-1), used by every entry point and GUI. The
-# lower edge keeps C=O / C=N / aromatic C=C; the upper edge keeps C-H and N-H but stops
-# short of free O-H (3600-3700): widen upper_threshold for an O-H stretch.
-STRETCH_WINDOW = (1400, 3500)
+# lower edges keep C=O / C=N / aromatic C=C. The stretch upper edge sits above unscaled
+# harmonic X-H stretches (DFT N-H 3550-3700, free O-H up to ~3850): the old 3500 excluded
+# them, so an N-H stretch silently returned a C=O. The bend upper edge stops below every
+# X-H stretch: for two H on one centre the antisymmetric C-H stretch beats the H-C-H bend
+# on |d1 x d2|, so a wider bend window reported a stretch.
+STRETCH_WINDOW = (1400, 4000)
 BEND_MIN_FREQUENCY = 1300
+BEND_MAX_FREQUENCY = 1800
 
 
 def as_pairs(x):
@@ -195,7 +199,7 @@ def calc_vibration_dot_product(extended_vib_df, coordinates_vector):
     second = extended_vib_df[[3, 4, 5]].to_numpy(float)
     return [abs(np.dot(a, coordinates_vector)) + abs(np.dot(b, coordinates_vector)) for a, b in zip(first, second)]
 
-def extended_df_for_stretch(vibration_dict: dict, info_df:pd.DataFrame,atom_pair,threshhold: int = 1400, upper_threshold: int = 3500):
+def extended_df_for_stretch(vibration_dict: dict, info_df:pd.DataFrame,atom_pair,threshhold: int = 1400, upper_threshold: int = STRETCH_WINDOW[1]):
     vibration_array_pairs,_= vibrations_dict_to_list(vibration_dict, atom_pair)
     array=pd.DataFrame(np.hstack([vibration_array_pairs[0][0],vibration_array_pairs[0][1]]))
     df=pd.concat([array,info_df['Frequency']],axis=1)
@@ -264,7 +268,7 @@ def calc_vibration_dot_product_from_pairs(
     info_df: pd.DataFrame,
     operation: str = 'dot',
     threshold: float = 1600,
-    upper_threshold: float = 3500,
+    upper_threshold: float = STRETCH_WINDOW[1],
     vibration_mode_dict: dict = None,
     similarity_tol: float = 0.1
 ) -> pd.DataFrame:

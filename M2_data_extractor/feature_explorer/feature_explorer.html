@@ -208,6 +208,11 @@ body.embed{padding-inline:12px;padding-block:12px}
 .scene .sx-ring{fill:none;stroke-width:1.3}
 .scene .sx-touch{fill:none;stroke-width:1.1}
 .scene .mk-line{fill:none;stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
+.scene .mk-line.soft{stroke-width:1.3;stroke-dasharray:3 4;opacity:.65}
+.scene .mk-halo{stroke:none;opacity:.2}
+.scene .mk-ring{fill:none;stroke-width:1.1;opacity:.6}
+.scene .sh{stroke-linecap:round;stroke-linejoin:round}
+.scene .dp-at{fill:#FFFFFF;stroke-width:1.6}
 .scene .lk-line{fill:none;stroke-width:1;stroke-dasharray:0.5 3.5;stroke-linecap:round;opacity:.75}
 .scene text.alab-st{stroke-width:2px}
 .scene .dp-ax{stroke-width:2.4;stroke-linecap:round}
@@ -953,6 +958,18 @@ body.embed{padding-inline:12px;padding-block:12px}
 
   // ---------- labels: the first candidate spot that overlaps least ----------
   const FS = { lab: 12, th: 13, vl: 11.5, key: 10.5, mark: 9, dpn: 14, alab: 8 };
+  // the value of a label without its symbol: what follows the symbol's closing tspan, else what follows eq; null when there is no number
+  function valueOnly(s, eq) {
+    const i = s.lastIndexOf('<tspan dy="-2.6">');
+    let v;
+    if (i >= 0) v = s.slice(i + 17).replace(/<\/tspan>/g, '');
+    else {
+      const j = s.lastIndexOf('</tspan>'), rest = j >= 0 ? s.slice(j + 8) : s, k = rest.indexOf(eq || ' ');
+      v = k >= 0 ? rest.slice(k + (eq || ' ').length) : '';
+    }
+    v = v.trim();
+    return /\d/.test(v) ? v : null;
+  }
   class Placer {
     // shift: {key: [dx, dy]} — where the reader has dragged a label, as an offset from where
     // the placer would have put it, so a nudge survives the figure being turned or re-measured
@@ -984,6 +1001,7 @@ body.embed{padding-inline:12px;padding-block:12px}
       return c;
     }
     put(cands, s, cls, attrs = '', anchor = null) {
+      if (this.valuesOnly && !/\bmk\b/.test(cls)) { s = valueOnly(s, this.eq); if (!s) return ''; }
       let best = null;
       // with no leader to follow, a label has to sit on the thing it names: pull it back towards it
       const pull = this.leaders === false && anchor ? 0.9 : 0;
@@ -1382,6 +1400,7 @@ body.embed{padding-inline:12px;padding-block:12px}
 
     // ---- the structures, far to near, all in one depth order ----
     const items = [], hits = [], lab = new Placer(W, H, K, L.labShift || {}, sty.leaders !== false), pick = opt.pick || {};
+    lab.valuesOnly = sty.names === false && sty.values !== false; lab.eq = ink0.eq;   // style.names false: values without their symbols
     structs.forEach((t) => {
       const op = t.primary ? (sty.primaryOpacity ?? 1) : sty.overlayOpacity, opa = op < 1 ? ` opacity="${f1(op * 100) / 100}"` : '';
       const tint = !t.primary && sty.overlay === 'tint';
@@ -1703,9 +1722,9 @@ body.embed{padding-inline:12px;padding-block:12px}
       if (sty.featureLabels !== false) jobs.push([2, () => {
         const q = pr(rim[kL]);
         return lab.put([[q[0] - 10, q[1] - 6, 'end'], [q[0] + 10, q[1] - 6, 'start'], [q[0], q[1] - 14, 'middle'], [q[0], q[1] + 16, 'middle']],
-          V ? `&#952;${eq}${r.angle.toFixed(1)}&#176;` : '&#952;', 'th', fill(col), q);
+          V ? `${cn.name ? esc(cn.name) : '&#952;'}${eq}${r.angle.toFixed(1)}&#176;` : (cn.name ? esc(cn.name) : '&#952;'), 'th', fill(col), q);   // name: a page where θ means something else
       }]);
-      legend.push({ col, text: `cone at ${esc(M0.el[cn.apex - 1])}${cn.apex}  &#952; ${r.angle.toFixed(1)}&#176;` });
+      legend.push({ col, text: `cone at ${esc(M0.el[cn.apex - 1])}${cn.apex}  ${cn.name ? esc(cn.name) : '&#952;'} ${r.angle.toFixed(1)}&#176;` });
     });
     (L.vburs || []).forEach((bv) => {
       if (typeof Vbur === 'undefined') return;
@@ -1747,8 +1766,8 @@ body.embed{padding-inline:12px;padding-block:12px}
           `<text class="dpn" x="${f1(p[0])}" y="${f1(p[1] + 5)}" text-anchor="middle" font-size="${f1(FS.dpn * K)}" fill="${ink[k]}">${k}&#770;</text>`);
         lab.along(po, pr(tip)); lab.circles.push([p[0], p[1], 8]);
       });
-      const muTip = add(O, scl(dpx.mu, muScale));
-      if (sh.mu !== false) lab.along(po, pr(muTip), 5);      // the mu arrow keeps the projection labels off it
+      const A = DL.at || O, pa = pr(A), muTip = add(A, scl(dpx.mu, muScale));   // DL.at: the arrow moved, the frame not
+      if (sh.mu !== false) lab.along(pa, pr(muTip), 5);      // the mu arrow keeps the projection labels off it
       axs.forEach(([k, b, comp]) => {
         if (!sh[k]) return;
         const foot = add(O, scl(b, comp * muScale));
@@ -1760,20 +1779,22 @@ body.embed{padding-inline:12px;padding-block:12px}
           jobs.push([8, () => lab.put([[pn[0], pn[1] + 5, 'middle'], [pf[0] + 12, pf[1] + 4, 'start'], [pf[0] - 12, pf[1] + 4, 'end'],
             [pf[0], pf[1] - 12, 'middle'], [pf[0], pf[1] + 20, 'middle']], `${k}&#770;`, 'dpn', fill(ink[k]))]);
         }
-        over.push(ln(O, foot, 'dp-comp', ink[k], ` marker-end="${mk(ink[k])}"`), ln(muTip, foot, 'dp-drop', ink.mu));
+        over.push(ln(O, foot, 'dp-comp', ink[k], ` marker-end="${mk(ink[k])}"`));
+        if (!DL.at) over.push(ln(muTip, foot, 'dp-drop', ink.mu));       // the drop lines only meet when the arrow starts at the origin
         const p = pr(foot), mid = pr(add(O, scl(b, comp * muScale * 0.55)));
         jobs.push([9, () => lab.put([[mid[0], mid[1] - 11, 'middle'], [mid[0], mid[1] + 20, 'middle'],
           [p[0] + 9, p[1] + 4, 'start'], [p[0] - 9, p[1] + 4, 'end'], [p[0], p[1] + 17, 'middle'], [p[0], p[1] - 10, 'middle']],
           `&#956;<tspan dy="2.6" font-size="0.75em">${k}</tspan>${V ? `<tspan dy="-2.6"> ${(Math.abs(comp) < 0.005 ? 0 : comp).toFixed(2)} D</tspan>` : ''}`, 'lab mu', fill(ink[k]))]);
       });
       if (sh.mu !== false) {
-        over.push(ln(O, muTip, 'dp-mu', ink.mu, ` marker-end="${mk(ink.mu)}"`));
+        over.push(ln(A, muTip, 'dp-mu', ink.mu, ` marker-end="${mk(ink.mu)}"`));
+        if (DL.at) over.push(`<circle class="dp-at" cx="${f1(pa[0])}" cy="${f1(pa[1])}" r="3.6" stroke="${ink.mu}"/>`);
         if (sty.dipoleArrow === 'chemistry') {                        // the crossed tail that marks the positive end
-          const po2 = pr(O), pt2 = pr(muTip), ax2 = [pt2[0] - po2[0], pt2[1] - po2[1]];
+          const po2 = pr(A), pt2 = pr(muTip), ax2 = [pt2[0] - po2[0], pt2[1] - po2[1]];
           const an = Math.hypot(ax2[0], ax2[1]) || 1, cx2 = po2[0] + ax2[0] / an * 7, cy2 = po2[1] + ax2[1] / an * 7;
           over.push(`<line class="dp-mu" x1="${f1(cx2 - -ax2[1] / an * 5)}" y1="${f1(cy2 - ax2[0] / an * 5)}" x2="${f1(cx2 + -ax2[1] / an * 5)}" y2="${f1(cy2 + ax2[0] / an * 5)}" stroke="${ink.mu}"/>`);
         }
-        lab.along(po, pr(muTip));
+        lab.along(pa, pr(muTip));
         const p = pr(muTip);
         jobs.push([10, () => lab.put([[p[0] + 9, p[1] - 4, 'start'], [p[0] - 9, p[1] - 4, 'end'], [p[0], p[1] - 12, 'middle'], [p[0], p[1] + 18, 'middle']],
           V ? `&#956; ${dpx.total.toFixed(2)} D` : '&#956;', 'lab mu', fill(ink.mu), p)]);
@@ -1812,7 +1833,9 @@ body.embed{padding-inline:12px;padding-block:12px}
       const q = t && t.charges && t.charges[q0.type] && t.charges[q0.type][q0.i];
       if (q == null || !t.P[q0.i] || (q0.onStruct && t.hidden.has(q0.i))) return;
       const [x, y] = t.P[q0.i], r = rbOf(t, q0.i), colr = ink.mono ? ink.text : q0.color, d = r + 10;
-      over.push(`<circle class="q-ring" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 4)}" stroke="${colr}"/>`);
+      if (q0.soft) under.push(`<circle class="mk-halo" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 5)}" fill="${colr}"/>`),
+        over.push(`<circle class="mk-ring" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 2.5)}" stroke="${colr}"/>`);
+      else over.push(`<circle class="q-ring" cx="${f1(x)}" cy="${f1(y)}" r="${f1(r + 4)}" stroke="${colr}"/>`);
       lab.circles.push([x, y, r + 8]);
       jobs.push([11, () => lab.put([[x + d, y - d * 0.4, 'start'], [x - d, y - d * 0.4, 'end'], [x, y - d - 4, 'middle'], [x, y + d + 12, 'middle'],
         [x + d, y + d, 'start'], [x - d, y + d, 'end']],
@@ -1820,12 +1843,33 @@ body.embed{padding-inline:12px;padding-block:12px}
     });
 
     (L.arrows || []).forEach((w) => over.push(ln(w.from, w.to, 'dp-ax', w.color || ink0.text, ` marker-end="${mk(w.color || ink0.text)}"`)));
+    // L.shapes {pts [[x,y,z]...], color, close, fill, op (fill opacity), w (stroke width), dash, so (stroke opacity), arrow, under,
+    // text, at [x,y,z]}: angle bows, planes, dimension and vibration arrows the host computes; under: behind the atoms
+    (L.shapes || []).forEach((g) => {
+      if (!Array.isArray(g.pts) || !g.pts.length) return;
+      const col = ink0.mono ? ink0.text : (g.color || ink0.text);
+      if (g.pts.length > 1 && (g.w !== 0 || g.fill)) {                 // w 0 and no fill: a label alone
+      const d = 'M' + g.pts.map((p) => { const q = pr(p); return f1(q[0]) + ',' + f1(q[1]); }).join(' L') + (g.close ? ' Z' : '');
+      (g.under ? under : over).push(`<path class="sh" d="${d}" stroke="${col}" fill="${g.fill ? col : 'none'}"`
+        + (g.op != null ? ` fill-opacity="${g.op}"` : '') + ` stroke-width="${g.w != null ? g.w : 1.4}"` + (g.dash ? ` stroke-dasharray="${g.dash}"` : '')
+        + (g.so != null ? ` stroke-opacity="${g.so}"` : '') + (g.arrow ? ` marker-end="${mk(col)}"` : '') + '/>');
+      }
+      if (g.text && g.at) {
+        const p = pr(g.at);
+        jobs.push([12, () => lab.put([[p[0], p[1] - 6, 'middle'], [p[0], p[1] + 14, 'middle'], [p[0] + 8, p[1] + 4, 'start'], [p[0] - 8, p[1] + 4, 'end'],
+          [p[0], p[1] - 20, 'middle'], [p[0], p[1] + 28, 'middle']], esc(g.text), 'lab mk', fill(col), p)]);
+      }
+    });
     (L.marks || []).forEach((m) => {
       const t = m.onStruct ? structs.find((s) => s.id === m.onStruct) : structs[0];
       if (!t || !t.P || m.atoms.some((i) => !t.P[i] || t.hidden.has(i))) return;
       const pts = m.atoms.map((i) => t.P[i]), colr = ink0.mono ? ink0.text : m.color, cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-      over.push(`<polyline class="mk-line" points="${pts.map((p) => f1(p[0]) + ',' + f1(p[1])).join(' ')}" stroke="${colr}"/>`);
-      if (m.ring) m.atoms.forEach((i) => over.push(`<circle class="q-ring" cx="${f1(t.P[i][0])}" cy="${f1(t.P[i][1])}" r="${f1(rbOf(t, i) + 4)}" stroke="${colr}"/>`));
+      over.push(`<polyline class="mk-line${m.soft ? ' soft' : ''}" points="${pts.map((p) => f1(p[0]) + ',' + f1(p[1])).join(' ')}" stroke="${colr}"/>`);
+      // soft: a faint glow behind the atom and a hairline ring, for picks that should not compete with the constructions
+      if (m.ring && m.soft) m.atoms.forEach((i) => { const c = `cx="${f1(t.P[i][0])}" cy="${f1(t.P[i][1])}"`;
+        under.push(`<circle class="mk-halo" ${c} r="${f1(rbOf(t, i) + 5)}" fill="${colr}"/>`);
+        over.push(`<circle class="mk-ring" ${c} r="${f1(rbOf(t, i) + 2.5)}" stroke="${colr}"/>`); });
+      else if (m.ring) m.atoms.forEach((i) => over.push(`<circle class="q-ring" cx="${f1(t.P[i][0])}" cy="${f1(t.P[i][1])}" r="${f1(rbOf(t, i) + 4)}" stroke="${colr}"/>`));
       if (m.text) jobs.push([12, () => lab.put([[cx, cy - 12, 'middle'], [cx, cy + 20, 'middle'], [cx + 14, cy + 4, 'start'], [cx - 14, cy + 4, 'end'], [cx, cy - 26, 'middle'], [cx, cy + 34, 'middle'],
         [cx + 26, cy - 12, 'start'], [cx - 26, cy - 12, 'end'], [cx + 26, cy + 20, 'start'], [cx - 26, cy + 20, 'end'], [cx, cy - 40, 'middle'], [cx, cy + 48, 'middle'],
         [cx + 40, cy - 26, 'start'], [cx - 40, cy - 26, 'end'], [cx + 40, cy + 34, 'start'], [cx - 40, cy + 34, 'end'], [cx, cy - 54, 'middle'], [cx, cy + 62, 'middle']], esc(m.text), 'lab mk', fill(colr), [cx, cy])]);
@@ -1878,6 +1922,7 @@ body.embed{padding-inline:12px;padding-block:12px}
       if (L.primaryName) legend.push({ col: '#6B7482', text: `${esc(L.primaryName)} (measured)` });
       structs.slice(1).forEach((t) => legend.push({ col: sty.overlay === 'tint' ? t.color : '#B9C0CA', text: esc(t.name) + (t.rmsd != null ? ` · RMSD ${t.rmsd.toFixed(3)} &#8491;` : '') }));
     }
+    L.legendOut = legend.map((e) => e.text);     // read by a framing page that lists the values as text
     if (L.legend !== false && legend.length) {
       const dy = 15 * K;
       legend.forEach((e, k) => {
@@ -1955,6 +2000,11 @@ body.embed{padding-inline:12px;padding-block:12px}
 .scene .sx-ring{fill:none;stroke-width:1.3}
 .scene .sx-touch{fill:none;stroke-width:1.1}
 .scene .mk-line{fill:none;stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
+.scene .mk-line.soft{stroke-width:1.3;stroke-dasharray:3 4;opacity:.65}
+.scene .mk-halo{stroke:none;opacity:.2}
+.scene .mk-ring{fill:none;stroke-width:1.1;opacity:.6}
+.scene .sh{stroke-linecap:round;stroke-linejoin:round}
+.scene .dp-at{fill:#FFFFFF;stroke-width:1.6}
 .scene .lk-line{fill:none;stroke-width:1;stroke-dasharray:0.5 3.5;stroke-linecap:round;opacity:.75}
 .scene text.alab-st{stroke-width:2px}
 .scene .dp-ax{stroke-width:2.4;stroke-linecap:round}
@@ -2412,6 +2462,8 @@ const st = { structs: [], active: 0, mol: null, xyz: '', key: '', name: '', note
 // (THETA_EMBED, the name before the rename, is still read).
 const Q = new URLSearchParams(location.search);
 const NAMED = window.FEATURE_EMBED || window.THETA_EMBED || {};
+// the line under the figure; a framing page can name its own mouse actions (NAMED.hint, plain text)
+const HINT = NAMED.hint ? String(NAMED.hint).replace(/&/g, '&amp;').replace(/</g, '&lt;') : 'Drag to turn &#183; scroll to zoom &#183; click an atom for its options';
 const EMBED = Q.has('embed') || !!(window.FEATURE_EMBED || window.THETA_EMBED);
 // figure mode (?embed=figure, or {figure: true}): only the figure, filling the frame; the page that frames it posts
 // sessions and is told which atom was clicked.
@@ -2630,7 +2682,9 @@ function layerInputs() {                    // the gated computations, done once
     // the vector was written in the file's own axes, so aligning the structure has to turn it too
     const R = own && own.Rm, mu = R ? R.map((r) => r[0] * M.dipole[0] + r[1] * M.dipole[1] + r[2] * M.dipole[2]) : M.dipole.slice(0, 3);
     const total = Number.isFinite(M.dipole[3]) ? M.dipole[3] : Math.hypot(mu[0], mu[1], mu[2]);
+    const at = selArg(spec.at), atL = at == null ? [] : [].concat(at).filter((k) => k >= 1 && k <= M.el.length);   // spec.at: atoms the arrow starts from
     return { res: S.dipoleFrame(X, mu.concat(total), o, y, p), originSet: Array.isArray(o) ? o : [],
+      at: atL.length ? [0, 1, 2].map((k) => atL.reduce((s, i) => s + X[i - 1][k], 0) / atL.length) : null,
       show: spec.show || {}, colors: spec.colors || null, atOrigin: !!spec.atOrigin, rawAxes: !!spec.rawAxes,
       spokes: spec.spokes === false ? false : Array.isArray(o) ? o.map((a) => X[a - 1]) : [], keep: own ? [] : [].concat(o, y, p), onStruct: own ? own.id : '' };
   };
@@ -2642,7 +2696,7 @@ function layerInputs() {                    // the gated computations, done once
   const sites = L.sites.map((q) => {
     const named = q.on ? st.structs.find((s) => s.id === q.on || s.name === q.on) : null, own = named === st.structs[st.active] ? null : named;
     if ((q.on && !named) || q.i < 1 || q.i > (own ? own.mol : mol).el.length) return null;
-    return Object.assign({ i: q.i - 1, type: q.type, color: q.color }, own ? { onStruct: own.id, q: (own.mol.charges || {})[q.type], name: own.name } : {});
+    return Object.assign({ i: q.i - 1, type: q.type, color: q.color, soft: !!q.soft }, own ? { onStruct: own.id, q: (own.mol.charges || {})[q.type], name: own.name } : {});
   }).filter(Boolean);
   const fade = new Set(selList(L.fade).map((k) => k - 1));
   if (L.fadeOff && axes.length) {
@@ -2653,12 +2707,12 @@ function layerInputs() {                    // the gated computations, done once
   }
   // L.marks: {atoms (1-based), text, color, on}: a value written along its atoms; one that names a structure not loaded is dropped
   const marks = (L.marks || []).map((m) => { const named = m.on ? st.structs.find((s) => s.id === m.on || s.name === m.on) : null, own = named === st.structs[st.active] ? null : named, n = (own ? own.mol : mol).el.length;
-    return (m.on && !named) || !(m.atoms || []).length || m.atoms.some((a) => !(a >= 1 && a <= n)) ? null : { atoms: m.atoms.map((a) => a - 1), text: String(m.text || ''), color: m.color || '#1F2937', ring: !!m.ring, onStruct: own ? own.id : '' }; }).filter(Boolean);
+    return (m.on && !named) || !(m.atoms || []).length || m.atoms.some((a) => !(a >= 1 && a <= n)) ? null : { atoms: m.atoms.map((a) => a - 1), text: String(m.text || ''), color: m.color || '#1F2937', ring: !!m.ring, soft: !!m.soft, onStruct: own ? own.id : '' }; }).filter(Boolean);
   // L.arrows: {from, to, color}: arrows between points given in the active structure's coordinates (a vibration's displacements)
   // L.links {to, pairs [[i, j]] 1-based, color}: dotted lines from the active structure's atom i to atom j of the structure `to` (key or name)
   const lto = L.links && st.structs.find((s) => s.key === L.links.to || s.name === L.links.to);
   const links = lto && lto !== st.structs[st.active] ? { onStruct: lto.id, color: L.links.color, pairs: (L.links.pairs || []).map(([i, j]) => [i - 1, j - 1]) } : null;
-  return { axes, dipole, dipole2, dipoles, sites, marks, links, arrows: L.arrows || [], map: L.map && mol.charges && mol.charges[L.map] ? { type: L.map } : null, fade, legend: L.legend, fadeHide: L.fadeHide,
+  return { axes, dipole, dipole2, dipoles, sites, marks, links, arrows: L.arrows || [], shapes: L.shapes || [], map: L.map && mol.charges && mol.charges[L.map] ? { type: L.map } : null, fade, legend: L.legend, fadeHide: L.fadeHide,
     labShift: L.labShift || {}, cones: L.cones || [], vburs: L.vburs || [], errs };
 }
 
@@ -2681,6 +2735,10 @@ function draw() {
   if (hits.size) { pick.hi = new Set([...(pick.hi || []), ...hits]); pick.hiColor = st.arm ? pick.hiColor : SM_COLOR; }
   $('fig').innerHTML = SC.scene(st.mol, L, st.view, { interactive: true, pick, title: `${st.name}: descriptor figure` });
   st.fitScale = L.fitScale; scaleNote();
+  if (FIG) {                                       // the values this frame computed, as plain text, for the page's list
+    const ta = document.createElement('textarea'), items = (L.legendOut || []).map((s) => { ta.innerHTML = s.replace(/<[^>]*>/g, ''); return ta.value; });
+    if (items.join('\n') !== draw.sent) { draw.sent = items.join('\n'); tellHost('values', { items }); }
+  }
   if (st.pop) { const h = hitFor(st.pop); if (h) h.classList.add('on'); }
 }
 let frame = 0;
@@ -2849,7 +2907,7 @@ function setBrush(on) {
   $('fadeBrush').setAttribute('aria-pressed', String(on));
   $('figwrap').classList.toggle('brushing', on);
   $('hint').innerHTML = on ? 'Run the pointer over atoms to fade them &#183; Alt to bring one back &#183; Esc when done'
-    : 'Drag to turn &#183; scroll to zoom &#183; click an atom for its options';
+    : HINT;
   if (on) { $('tip').hidden = true; closePop(); }
 }
 $('fadeBrush').addEventListener('click', () => setBrush(!st.brush));
@@ -2918,9 +2976,18 @@ function turn(yaw, pitch) { st.view.R = matMul(rotAbout('x', pitch), matMul(rotA
     if (p) openPop(p); else closePop();
   };
   wrap.addEventListener('pointerup', end);
+  wrap.addEventListener('contextmenu', (e) => {           // in a framing page: its atom menu, at the pointer
+    if (!FIG) return;
+    const p = hitAt(e.clientX, e.clientY);
+    if (!p || p.s) return;
+    e.preventDefault();
+    tellHost('atomMenu', { i: p.i + 1, x: e.clientX, y: e.clientY });
+  });
   wrap.addEventListener('pointercancel', () => { down = null; wrap.classList.remove('dragging'); });
   wrap.addEventListener('pointerleave', () => { if (!down) $('tip').hidden = true; });
-  wrap.addEventListener('dblclick', (e) => { if (!hitAt(e.clientX, e.clientY)) resetView(); });
+  // double-click on empty space: back to the start view, or (NAMED.open) the framing page opens this view in the full explorer
+  wrap.addEventListener('dblclick', (e) => { if (hitAt(e.clientX, e.clientY)) return; if (NAMED.open) tellHost('open', { view: st.view }); else resetView(); });
+  if (NAMED.hint && $('hint')) $('hint').innerHTML = HINT;
   wrap.addEventListener('wheel', (e) => {
     e.preventDefault();
     st.view.zoom = Math.max(0.4, Math.min(4, st.view.zoom * Math.exp(-e.deltaY * 0.0015)));
@@ -2934,7 +3001,7 @@ function arm(k) {
   st.arm = st.arm === k ? null : k;
   document.querySelectorAll('.pick').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.arm === st.arm)));
   document.querySelectorAll('#dpO, #dpY, #dpP, #qAtom').forEach((i) => i.classList.toggle('armed', i.id === st.arm));
-  $('hint').textContent = st.arm ? `Click atoms for ${armed().what} · Esc when done` : 'Drag to turn · scroll to zoom · click an atom for its options';
+  if (st.arm) $('hint').textContent = `Click atoms for ${armed().what} · Esc when done`; else $('hint').innerHTML = HINT;
   closePop(); draw();
 }
 function armedPick(k) {                     // k is 1-based; returns true if the click was taken
@@ -3350,8 +3417,9 @@ if ((EMBED || FIG) && window.parent !== window) {
       addUser(d.name || 'GUI molecule', d.xyz, 'gui', d.a, d.b, d.from, { dipole: d.dipole || null, charges: d.charges || null });
     else if (what === 'hello') tellHost('ready');       // the host asks again when it started after this frame
     else if (what === 'session') {
-      const view = st.view;
-      try { restore(d.s, true); if (d.keepView) { st.view = view; draw(); } } catch (err) { console.error(err); }
+      // keepView: restore takes the current view, so the scene is drawn once, not drawn and then redrawn
+      const s = d.keepView && st.view && st.view.R ? Object.assign({}, d.s, { view: st.view }) : d.s;
+      try { restore(s, true); } catch (err) { console.error(err); }
     }
   });
   tellHost('ready');

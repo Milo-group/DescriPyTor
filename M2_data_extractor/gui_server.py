@@ -701,6 +701,8 @@ def xyz_from_feather():
         }
         if not cleanup:
             payload["filepath"] = path
+            if overlay is not None:
+                overlay["path"] = path     # the picker asks /figure/load for its charges, when they are shown
         return jsonify(payload)
     except Exception as exc:
         traceback.print_exc()
@@ -728,6 +730,8 @@ def example_xyz():
     display = os.path.splitext(os.path.basename(path))[0]
     try:
         xyz, name, n_atoms, overlay = _molecule_view_from_path(path, display)
+        if overlay is not None:
+            overlay["path"] = path
         return jsonify({
             "xyz": xyz, "name": name, "n_atoms": n_atoms, "filepath": path,
             "mol_data": overlay,

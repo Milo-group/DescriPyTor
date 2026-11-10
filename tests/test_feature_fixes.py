@@ -103,3 +103,31 @@ def test_mode_share_is_a_fraction(mol):
     assert (part >= 0).all() and (part <= 1).all()
 
 
+def test_nh_stretch_is_inside_the_stretch_window(mol):
+    """FEATURE_FIXES #13. m_Br's amide N2-H18 stretch sits at 3645 cm-1 (unscaled M06-2X). The old 3500
+    cap excluded it and the pick fell on the C=O near 1800."""
+
+    nh = _quiet(mol.get_stretch_vibration_single, [2, 18])
+    assert 3500 < float(nh["Frequency"].iloc[0]) < 3800
+
+
+def test_bend_window_stops_below_the_xh_stretches(mol):
+    """FEATURE_FIXES #13. An H-C-H bend (1460) against a C-H stretch (3100) on the same two H: the stretch
+    has the larger |d1 x d2|, so a window reaching 3500 picked it; the default window of 1800 picks the bend."""
+    import pandas as pd
+    from M2_data_extractor.extractor_utils.vibrations_utils import BEND_MAX_FREQUENCY, extended_df_for_stretch
+
+    vib = {"vibration_atom_1": np.array([[0.02, 0, 0], [0, 0.50, 0], [0.70, 0, 0]]),
+           "vibration_atom_3": np.array([[0.02, 0, 0], [0, -0.50, 0], [-0.70, 0.02, 0]])}
+    info = pd.DataFrame({"Frequency": [700.0, 1460.0, 3100.0], "IR": [1.0, 1.0, 1.0]})
+
+    def winner(hi):
+        df = extended_df_for_stretch(vib, info, [1, 3], 1300, hi)
+        mag = np.linalg.norm(np.cross(df[[0, 1, 2]].to_numpy(float), df[[3, 4, 5]].to_numpy(float)), axis=1)
+        return float(df["Frequency"].iloc[int(mag.argmax())])
+
+    assert winner(3500) == 3100.0 and winner(BEND_MAX_FREQUENCY) == 1460.0
+    ch2 = _quiet(mol.get_bend_vibration_single, [5, 6])     # m_Br's C4 methylene
+    assert 1300 < float(ch2["Frequency"].iloc[0]) <= BEND_MAX_FREQUENCY
+
+

@@ -102,10 +102,13 @@ ANSWERS_KEYS = {
     "drop_atoms": "drop_atoms - Atoms to drop: \n example: 1,2,3",
     "bond_length": "Bond_length - Atom pairs to calculate difference: \n example: 1,2 4,5",
     "bond_angle": "Bond_angle - Atom triplets to calculate difference: \n example: 1,2,3 4,5,6",
+    "buried_volume": "Buried volume atoms - centre atoms of the %Vbur sphere: \n example: 1",
+    "bv_radius": "Buried volume radius",
+    "cone_angle": "Cone angle atoms - apex atoms: \n example: 1",
 }
 
-# Short keys whose values are scalar thresholds (wrapped in a 1-element list).
-_THRESHOLD_KEYS = {"stretch_threshold", "bend_threshold"}
+# Short keys whose values are scalars (wrapped in a 1-element list).
+_THRESHOLD_KEYS = {"stretch_threshold", "bend_threshold", "bv_radius"}
 
 
 def build_answers_dict(short: dict) -> dict:
@@ -262,8 +265,25 @@ def _natural_sort(df: pd.DataFrame) -> pd.DataFrame:
         return df
 
 
+_LONG_ANGLE_COL = re.compile(r"^0_(angle|dihedral)_\[([\d,\s]+)\]$")
+
+
+def short_angle_names(df: pd.DataFrame) -> pd.DataFrame:
+    """Rename 0_angle_[3, 1, 2] to angle_3-1-2 and 0_dihedral_[2, 1, 4, 7] to dihedral_2-1-4-7.
+
+    Opt-in (engine option angle_names="short"): tables made before keep the long names.
+    """
+    def short(col):
+        m = _LONG_ANGLE_COL.match(str(col))
+        return f"{m[1]}_{'-'.join(m[2].replace(' ', '').split(','))}" if m else col
+    return df.rename(columns=short)
+
+
 def engine_descripytor_full(ctx: ExtractionContext, ecfg: dict) -> pd.DataFrame:
-    """Full DescriPytor descriptor set (IR, dipole, charges, sterimol...)."""
+    """Full DescriPytor descriptor set (IR, dipole, charges, sterimol...).
+
+    ecfg["angle_names"] = "short" names angle columns angle_3-1-2 instead of 0_angle_[3, 1, 2].
+    """
     mols = ctx.feather_mols
     answers = build_answers_dict(ecfg.get("atoms", {}))
     out_dir = ecfg.get("out_dir")
@@ -276,6 +296,9 @@ def engine_descripytor_full(ctx: ExtractionContext, ecfg: dict) -> pd.DataFrame:
         save_as=bool(ecfg.get("save_as", False)),
         csv_file_name=ecfg.get("csv_file_name", "descripytor_full_features"),
     )
+    # shortcut: with save_as the engine's own CSV keeps the long names; only the returned table is renamed
+    if ecfg.get("angle_names") == "short":
+        df = short_angle_names(df)
     return _natural_sort(df)
 
 

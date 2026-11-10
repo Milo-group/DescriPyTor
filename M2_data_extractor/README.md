@@ -117,7 +117,7 @@ molset.get_ring_vibration_dict([[8],[14]], freq_min=1550, freq_max=1700)
 molset.get_dipole_dict([[1,2,3], 5, 6])
 molset.get_bond_angle_dict([1,2,3])
 molset.get_bond_length_dict([[1,2],[3,4]])
-molset.get_stretch_vibration_dict([[1,2],[3,4]], threshold=1400, upper_threshold=3500)
+molset.get_stretch_vibration_dict([[1,2],[3,4]], threshold=1400, upper_threshold=4000)
 molset.get_bend_vibration_dict([[1,2],[3,4]], threshold=1300)
 molset.get_charge_df_dict([3,5,7,9])
 molset.get_charge_diff_df_dict([[1,2],[3,4]], type='all')
@@ -188,9 +188,9 @@ components you get are measured from the same origin.
 ### Vibrations
 
 ```python
-mol.get_stretch_vibration([1,2])                  # window STRETCH_WINDOW = (1400, 3500) cm^-1
-mol.get_stretch_vibration([1,2], upper_threshold=3800)   # widen it for an O-H stretch
-mol.get_bend_vibration([1,2])                     # pair sharing a centre; a triplet a-b-c works too
+mol.get_stretch_vibration([1,2])                  # window STRETCH_WINDOW = (1400, 4000) cm^-1
+mol.get_stretch_vibration([1,2], upper_threshold=3500)   # the window before 2026-11-09
+mol.get_bend_vibration([1,2])                     # pair sharing a centre, window 1300-1800; a triplet a-b-c works too
 mol.get_ring_vibrations([[1,4],[2,5]], return_nan_on_empty=True)
 ```
 

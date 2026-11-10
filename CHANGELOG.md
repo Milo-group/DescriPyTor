@@ -1,7 +1,17 @@
 # Changelog
 
-## 0.5.4 — 2026-11-03
+## 0.5.4 — 2026-11-10
 
+- **Sterimol kept every atom again with an empty drop list.** `drop_atoms=[]` (what the feature-set path passes)
+  detached the molecule's last atom, so L and B5 lost a substituent whenever it was numbered last. Atom numbers outside
+  the molecule are now refused with a message.
+- **Vibration windows.** Bends stop at 1800 cm⁻¹ (above that, two H on one centre returned the C–H stretch), and
+  stretches reach 4000 cm⁻¹ (unscaled N–H and O–H stretches were cut off and a C=O was returned instead).
+- **NBO charges from ORCA** outputs run with the NBO interface (`nbo_atom_*`).
+- **Buried volume and the exact cone angle** are main features (`vbur_<atom>_r<R>`, `cone_angle_<atom>`); the cone
+  angle needs no morfeus (`extractor_utils/cone_angle.py`).
+- **Visual extractor:** an Across the folder strip (one row per feature, one dot per molecule), a steric map, a
+  two-molecule compare, conformer swing, feature toggles under the 3D view and a right-click menu.
 - **Linear regression is back** (`M3_modeler`): an exhaustive search of ordinary least-squares models over a feature
   table, ranked by leave-one-out Q², with a report per model (fit, folds, VIF, coefficients, left-out samples).
   `descripytor model -m regression`, `M3_modeler.modeling.LinearRegressionModel`, and

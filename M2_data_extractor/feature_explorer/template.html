@@ -499,6 +499,8 @@ const st = { structs: [], active: 0, mol: null, xyz: '', key: '', name: '', note
 // (THETA_EMBED, the name before the rename, is still read).
 const Q = new URLSearchParams(location.search);
 const NAMED = window.FEATURE_EMBED || window.THETA_EMBED || {};
+// the line under the figure; a framing page can name its own mouse actions (NAMED.hint, plain text)
+const HINT = NAMED.hint ? String(NAMED.hint).replace(/&/g, '&amp;').replace(/</g, '&lt;') : 'Drag to turn &#183; scroll to zoom &#183; click an atom for its options';
 const EMBED = Q.has('embed') || !!(window.FEATURE_EMBED || window.THETA_EMBED);
 // figure mode (?embed=figure, or {figure: true}): only the figure, filling the frame; the page that frames it posts
 // sessions and is told which atom was clicked.
@@ -717,7 +719,9 @@ function layerInputs() {                    // the gated computations, done once
     // the vector was written in the file's own axes, so aligning the structure has to turn it too
     const R = own && own.Rm, mu = R ? R.map((r) => r[0] * M.dipole[0] + r[1] * M.dipole[1] + r[2] * M.dipole[2]) : M.dipole.slice(0, 3);
     const total = Number.isFinite(M.dipole[3]) ? M.dipole[3] : Math.hypot(mu[0], mu[1], mu[2]);
+    const at = selArg(spec.at), atL = at == null ? [] : [].concat(at).filter((k) => k >= 1 && k <= M.el.length);   // spec.at: atoms the arrow starts from
     return { res: S.dipoleFrame(X, mu.concat(total), o, y, p), originSet: Array.isArray(o) ? o : [],
+      at: atL.length ? [0, 1, 2].map((k) => atL.reduce((s, i) => s + X[i - 1][k], 0) / atL.length) : null,
       show: spec.show || {}, colors: spec.colors || null, atOrigin: !!spec.atOrigin, rawAxes: !!spec.rawAxes,
       spokes: spec.spokes === false ? false : Array.isArray(o) ? o.map((a) => X[a - 1]) : [], keep: own ? [] : [].concat(o, y, p), onStruct: own ? own.id : '' };
   };
@@ -729,7 +733,7 @@ function layerInputs() {                    // the gated computations, done once
   const sites = L.sites.map((q) => {
     const named = q.on ? st.structs.find((s) => s.id === q.on || s.name === q.on) : null, own = named === st.structs[st.active] ? null : named;
     if ((q.on && !named) || q.i < 1 || q.i > (own ? own.mol : mol).el.length) return null;
-    return Object.assign({ i: q.i - 1, type: q.type, color: q.color }, own ? { onStruct: own.id, q: (own.mol.charges || {})[q.type], name: own.name } : {});
+    return Object.assign({ i: q.i - 1, type: q.type, color: q.color, soft: !!q.soft }, own ? { onStruct: own.id, q: (own.mol.charges || {})[q.type], name: own.name } : {});
   }).filter(Boolean);
   const fade = new Set(selList(L.fade).map((k) => k - 1));
   if (L.fadeOff && axes.length) {
@@ -740,12 +744,12 @@ function layerInputs() {                    // the gated computations, done once
   }
   // L.marks: {atoms (1-based), text, color, on}: a value written along its atoms; one that names a structure not loaded is dropped
   const marks = (L.marks || []).map((m) => { const named = m.on ? st.structs.find((s) => s.id === m.on || s.name === m.on) : null, own = named === st.structs[st.active] ? null : named, n = (own ? own.mol : mol).el.length;
-    return (m.on && !named) || !(m.atoms || []).length || m.atoms.some((a) => !(a >= 1 && a <= n)) ? null : { atoms: m.atoms.map((a) => a - 1), text: String(m.text || ''), color: m.color || '#1F2937', ring: !!m.ring, onStruct: own ? own.id : '' }; }).filter(Boolean);
+    return (m.on && !named) || !(m.atoms || []).length || m.atoms.some((a) => !(a >= 1 && a <= n)) ? null : { atoms: m.atoms.map((a) => a - 1), text: String(m.text || ''), color: m.color || '#1F2937', ring: !!m.ring, soft: !!m.soft, onStruct: own ? own.id : '' }; }).filter(Boolean);
   // L.arrows: {from, to, color}: arrows between points given in the active structure's coordinates (a vibration's displacements)
   // L.links {to, pairs [[i, j]] 1-based, color}: dotted lines from the active structure's atom i to atom j of the structure `to` (key or name)
   const lto = L.links && st.structs.find((s) => s.key === L.links.to || s.name === L.links.to);
   const links = lto && lto !== st.structs[st.active] ? { onStruct: lto.id, color: L.links.color, pairs: (L.links.pairs || []).map(([i, j]) => [i - 1, j - 1]) } : null;
-  return { axes, dipole, dipole2, dipoles, sites, marks, links, arrows: L.arrows || [], map: L.map && mol.charges && mol.charges[L.map] ? { type: L.map } : null, fade, legend: L.legend, fadeHide: L.fadeHide,
+  return { axes, dipole, dipole2, dipoles, sites, marks, links, arrows: L.arrows || [], shapes: L.shapes || [], map: L.map && mol.charges && mol.charges[L.map] ? { type: L.map } : null, fade, legend: L.legend, fadeHide: L.fadeHide,
     labShift: L.labShift || {}, cones: L.cones || [], vburs: L.vburs || [], errs };
 }
 
@@ -768,6 +772,10 @@ function draw() {
   if (hits.size) { pick.hi = new Set([...(pick.hi || []), ...hits]); pick.hiColor = st.arm ? pick.hiColor : SM_COLOR; }
   $('fig').innerHTML = SC.scene(st.mol, L, st.view, { interactive: true, pick, title: `${st.name}: descriptor figure` });
   st.fitScale = L.fitScale; scaleNote();
+  if (FIG) {                                       // the values this frame computed, as plain text, for the page's list
+    const ta = document.createElement('textarea'), items = (L.legendOut || []).map((s) => { ta.innerHTML = s.replace(/<[^>]*>/g, ''); return ta.value; });
+    if (items.join('\n') !== draw.sent) { draw.sent = items.join('\n'); tellHost('values', { items }); }
+  }
   if (st.pop) { const h = hitFor(st.pop); if (h) h.classList.add('on'); }
 }
 let frame = 0;
@@ -936,7 +944,7 @@ function setBrush(on) {
   $('fadeBrush').setAttribute('aria-pressed', String(on));
   $('figwrap').classList.toggle('brushing', on);
   $('hint').innerHTML = on ? 'Run the pointer over atoms to fade them &#183; Alt to bring one back &#183; Esc when done'
-    : 'Drag to turn &#183; scroll to zoom &#183; click an atom for its options';
+    : HINT;
   if (on) { $('tip').hidden = true; closePop(); }
 }
 $('fadeBrush').addEventListener('click', () => setBrush(!st.brush));
@@ -1005,9 +1013,18 @@ function turn(yaw, pitch) { st.view.R = matMul(rotAbout('x', pitch), matMul(rotA
     if (p) openPop(p); else closePop();
   };
   wrap.addEventListener('pointerup', end);
+  wrap.addEventListener('contextmenu', (e) => {           // in a framing page: its atom menu, at the pointer
+    if (!FIG) return;
+    const p = hitAt(e.clientX, e.clientY);
+    if (!p || p.s) return;
+    e.preventDefault();
+    tellHost('atomMenu', { i: p.i + 1, x: e.clientX, y: e.clientY });
+  });
   wrap.addEventListener('pointercancel', () => { down = null; wrap.classList.remove('dragging'); });
   wrap.addEventListener('pointerleave', () => { if (!down) $('tip').hidden = true; });
-  wrap.addEventListener('dblclick', (e) => { if (!hitAt(e.clientX, e.clientY)) resetView(); });
+  // double-click on empty space: back to the start view, or (NAMED.open) the framing page opens this view in the full explorer
+  wrap.addEventListener('dblclick', (e) => { if (hitAt(e.clientX, e.clientY)) return; if (NAMED.open) tellHost('open', { view: st.view }); else resetView(); });
+  if (NAMED.hint && $('hint')) $('hint').innerHTML = HINT;
   wrap.addEventListener('wheel', (e) => {
     e.preventDefault();
     st.view.zoom = Math.max(0.4, Math.min(4, st.view.zoom * Math.exp(-e.deltaY * 0.0015)));
@@ -1021,7 +1038,7 @@ function arm(k) {
   st.arm = st.arm === k ? null : k;
   document.querySelectorAll('.pick').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.arm === st.arm)));
   document.querySelectorAll('#dpO, #dpY, #dpP, #qAtom').forEach((i) => i.classList.toggle('armed', i.id === st.arm));
-  $('hint').textContent = st.arm ? `Click atoms for ${armed().what} · Esc when done` : 'Drag to turn · scroll to zoom · click an atom for its options';
+  if (st.arm) $('hint').textContent = `Click atoms for ${armed().what} · Esc when done`; else $('hint').innerHTML = HINT;
   closePop(); draw();
 }
 function armedPick(k) {                     // k is 1-based; returns true if the click was taken
@@ -1437,8 +1454,9 @@ if ((EMBED || FIG) && window.parent !== window) {
       addUser(d.name || 'GUI molecule', d.xyz, 'gui', d.a, d.b, d.from, { dipole: d.dipole || null, charges: d.charges || null });
     else if (what === 'hello') tellHost('ready');       // the host asks again when it started after this frame
     else if (what === 'session') {
-      const view = st.view;
-      try { restore(d.s, true); if (d.keepView) { st.view = view; draw(); } } catch (err) { console.error(err); }
+      // keepView: restore takes the current view, so the scene is drawn once, not drawn and then redrawn
+      const s = d.keepView && st.view && st.view.R ? Object.assign({}, d.s, { view: st.view }) : d.s;
+      try { restore(s, true); } catch (err) { console.error(err); }
     }
   });
   tellHost('ready');

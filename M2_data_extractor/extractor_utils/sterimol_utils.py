@@ -803,22 +803,20 @@ def prepare_sterimol_inputs(coordinates_df, bonds_df, base_atoms, connected_from
     (bonded_atoms_df, extended_df, base_atoms)
         base_atoms is returned because dropping atoms renumbers it.
     """
+    flat = base_atoms[0] if isinstance(base_atoms[0], list) else base_atoms
+    missing = [a for a in flat if not 1 <= int(a) <= len(coordinates_df)]
+    if missing:                                         # same words on every molecule, so the page counts them as one failure
+        raise ValueError(f"atom {', '.join(map(str, missing))} is not in the molecule")
     # Drop atoms and update indices
-    if drop_atoms is not None:
-
-        drop_atoms_adjusted = adjust_indices(drop_atoms)
-        coordinates_df = coordinates_df.drop(drop_atoms_adjusted)
-        coordinates_df = coordinates_df.reset_index(drop=True)
-
-        # Create a mapping from old to new indices
-        old_to_new = {old_idx: new_idx for new_idx, old_idx in enumerate(sorted(coordinates_df.index))}
-        # Map bonds_df to new indices, drop any bonds involving dropped atoms
-        mask = ~bonds_df[0].isin(drop_atoms) & ~bonds_df[1].isin(drop_atoms)
-
-        bonds_df = bonds_df[mask].copy()
+    if drop_atoms:      # None or [] = nothing to drop ([] used to detach the last atom: the map was 0-based, atoms are 1-based)
+        drop = {int(a) for a in drop_atoms}
+        keep = [p for p in range(len(coordinates_df)) if p + 1 not in drop]
+        old_to_new = {old + 1: new + 1 for new, old in enumerate(keep)}          # 1-based atom number -> 1-based
+        coordinates_df = coordinates_df.iloc[keep].reset_index(drop=True)
+        bonds_df = bonds_df.copy()
         bonds_df[0] = bonds_df[0].map(old_to_new)
         bonds_df[1] = bonds_df[1].map(old_to_new)
-        bonds_df = bonds_df.dropna().reset_index(drop=True)  # Drop any rows with NaN values after mapping
+        bonds_df = bonds_df.dropna().astype({0: int, 1: int}).reset_index(drop=True)   # bonds to dropped atoms go
         # Update base_atoms as well
         base_atoms = [old_to_new[a] for a in base_atoms if a in old_to_new]
         if connected_from_direction is not None:
