@@ -6,11 +6,11 @@ plt.ion()
 
 from utils.help_functions import *
 try:
-    from extractor_utils.bond_graph import (
+    from .bond_graph import (
         diameter_vertex_path,
         graph_from_bonds_df,
     )
-except ImportError:
+except ImportError:                    # imported as a top-level module, with extractor_utils/ itself on sys.path
     from bond_graph import (
         diameter_vertex_path,
         graph_from_bonds_df,

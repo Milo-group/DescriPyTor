@@ -14,6 +14,8 @@
 - **%V_bur in a frame fixed by the complex:** `metal_complex.VBUR_FRAME = "donors"` turns the %V_bur grid with the
   metal and its two donors, so the value no longer moves when the file is rotated. The default stays `"lab"`.
 - **Atom picker:** Load picks and Save picks read and write the picks as a .json file.
+- `M2_data_extractor.extractor_utils.sterimol_utils` imports on its own; before, it needed `data_extractor` imported first
+  ("No module named 'bond_graph'").
 
 ## 0.5.4 — 2026-11-10
 
