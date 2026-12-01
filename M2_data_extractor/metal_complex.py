@@ -97,6 +97,10 @@ STERIMOL_FRAME = "fragment"
 # continuously with the geometry. "scan" is the direction the rotation scan picks, which is
 # how the earlier tables were built.
 STERIMOL_THETA_RULE = "soft"
+# The %V_bur grid (Fibonacci directions x shells) is fixed in the lab frame, so %V_bur can move by about a tenth of a point when
+# the file is rotated. "donors" turns the grid with the complex: z along the bisector of M->D1 and M->D2,
+# x along D1-D2 off that axis. "lab" keeps the values of earlier releases.
+VBUR_FRAME = "lab"
 THETA_SOFT_TAU = 0.02          # A
 THETA_SOFT_STEP = 0.05         # deg, direction grid for the soft rule
 
@@ -350,8 +354,14 @@ def sterimol(symbols, coords, a, b, radii, block=()):
     d = np.array([n1, n2])
     if abs((P @ d + R).max() - B1) > abs((P @ -d + R).max() - B1):
         d = -d
+    # How decided the B5 atom is (as sterimol_utils.b5_ties): per-atom B5 on the same circle cloud, loc_B5 = distance along the axis.
+    # Extra keys only: STERIMOL_KEYS picks what reaches a table, so no output changes.
+    b5_i = np.sqrt((cloud ** 2).sum(1)).reshape(len(idx), len(theta)).max(1); o = np.argsort(b5_i)[::-1]
+    w = np.clip(1 - (b5_i[o[0]] - b5_i) / 0.05, 0, None); two = len(idx) > 1
+    ties = dict(loc_B5=float(along[o[0]]), B5_margin=float(b5_i[o[0]] - b5_i[o[1]]) if two else float("inf"),
+                locB5_runnerup=float(along[o[1]]) if two else float("nan"), loc_B5_tieavg=float((w * along).sum() / w.sum()))
     return dict(B1=B1, B5=B5, angle=ang, theta=tilt, L=float(np.max(along + R)), n=len(idx),
-                origin=origin, axis=axis, normal=d[0] * e1 + d[1] * e2, b5_atom=b5, atoms=list(idx))
+                origin=origin, axis=axis, normal=d[0] * e1 + d[1] * e2, b5_atom=b5, atoms=list(idx), **ties)
 
 
 def centre_index_guard(centre, coords):
@@ -398,14 +408,25 @@ except Exception:  # pragma: no cover - optional accelerator
     _occupy = _occupy_numpy
 
 
-def buried_volume(symbols, coords, centre, radius=3.5, scale=1.17, include_h=True):
+def donor_frame(coords, metal, d1, d2):
+    """rows e1, e2, e3 of a frame fixed by the metal and two donors (None when M, D1, D2 are collinear)"""
+    u1, u2 = (coords[d] - coords[metal] for d in (d1, d2)); u1, u2 = u1 / np.linalg.norm(u1), u2 / np.linalg.norm(u2)
+    z = u1 + u2; t = u1 - u2
+    if np.linalg.norm(z) < 1e-6: return None
+    z = z / np.linalg.norm(z); x = t - (t @ z) * z
+    if np.linalg.norm(x) < 1e-6: return None
+    x = x / np.linalg.norm(x); return np.array([x, np.cross(z, x), z])
+
+
+def buried_volume(symbols, coords, centre, radius=3.5, scale=1.17, include_h=True, frame=None):
     """Percent of a sphere around ``centre`` filled by scaled Bondi spheres.
 
     A Fibonacci 4000 × 12 shell grid. Occupancy uses
     squared distances (equivalent to ``norm < r`` at float64 for this grid).
     Numba is used when installed; otherwise a NumPy fallback.
     """
-    pts = np.ascontiguousarray(centre + radius * _UNIT_PTS, dtype=np.float64)
+    unit = _UNIT_PTS if frame is None else _UNIT_PTS @ np.asarray(frame, float)     # frame: rows = the grid's axes in the lab
+    pts = np.ascontiguousarray(centre + radius * unit, dtype=np.float64)
     skip = centre_index_guard(centre, coords)
     keep = []
     radii = []
@@ -623,10 +644,11 @@ class MetalComplex:
             if s:
                 for key in STERIMOL_KEYS:
                     out[f"_fromM_{key}_{tag}"] = s[key]
+        F = donor_frame(xyz, metal, d1, d2) if VBUR_FRAME == "donors" else None
         for radius in (3.0, 3.5, 5.0):
-            out[f"vbur_{radius:g}"] = buried_volume(symbols, xyz, xyz[metal], radius=radius)
+            out[f"vbur_{radius:g}"] = buried_volume(symbols, xyz, xyz[metal], radius=radius, frame=F)
         out["vbur_noH_3.5"] = buried_volume(
-            symbols, xyz, xyz[metal], radius=3.5, include_h=False,
+            symbols, xyz, xyz[metal], radius=3.5, include_h=False, frame=F,
         )
         v1, v2 = xyz[d1] - xyz[metal], xyz[d2] - xyz[metal]
         out["bite"] = np.degrees(np.arccos(np.clip(

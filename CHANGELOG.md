@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.5 — 2026-12-01
+
+- **Dipole frames take 1-based atom numbers on every selector** (`dipole_utils.atoms_to_zero_based`). The old code
+  guessed the numbering per selector, so `[0, 1, 2]` was read as origin 0, y-atom 0, plane-atom 1 and gave a degenerate
+  frame without a warning. **Breaking:** atom 0, a negative number or one past the last atom now raises `ValueError`.
+  1-based calls give the same values as before. ORCA prints 0-based atom labels: add 1 before passing them.
+- **Gaussian NoSymm logs are read.** They print only "Input orientation:", and the reader looked for a Standard
+  orientation block that was not there. Converting a folder of logs no longer stops at the first unreadable one.
+- **How decided the B5 atom is:** `calc_sterimol(..., margins=True)` adds `B5_margin` (the winner's B5 minus the best
+  other atom's), `locB5_runnerup` and `loc_B5_tieavg` (loc_B5 averaged over near-ties). A small margin with a far-off
+  runner-up means loc_B5 can jump between conformers. Off by default, so tables keep their columns.
+- **%V_bur in a frame fixed by the complex:** `metal_complex.VBUR_FRAME = "donors"` turns the %V_bur grid with the
+  metal and its two donors, so the value no longer moves when the file is rotated. The default stays `"lab"`.
+- **Atom picker:** Load picks and Save picks read and write the picks as a .json file.
+
 ## 0.5.4 — 2026-11-10
 
 - **Sterimol kept every atom again with an empty drop list.** `drop_atoms=[]` (what the feature-set path passes)

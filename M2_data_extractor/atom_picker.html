@@ -1169,6 +1169,9 @@ if (typeof $3Dmol === "undefined") {
         <button type="button" id="browseFeatherDirBtn" title="Open a native folder dialog on this computer">Browse…</button>
         <button type="button" id="useExampleFeathersBtn" title="Use the bundled substituted benzenes that ship with DescriPyTor">Use example set</button>
         <button type="button" id="applyExamplePicksBtn" title="Load the notebook atom picks for the benzene set">Apply example picks</button>
+        <button type="button" id="loadPicksBtn" title="Fill the picks from a .json file, e.g. {&quot;sterimol&quot;:[[4,7]],&quot;charges&quot;:[[1]]}">Load picks…</button>
+        <input type="file" id="loadPicksInput" accept=".json,application/json" hidden />
+        <button type="button" id="savePicksBtn" title="Save the picks now on screen to a .json file">Save picks…</button>
       </div>
       <div class="work-progress" id="presetProgress" hidden role="progressbar" aria-label="Applying example picks">
         <div class="work-progress-bar" id="presetProgressBar"></div>
@@ -4528,6 +4531,51 @@ if ($("featherDirInput")) $("featherDirInput").oninput = () => {
   if (typeof saveSession === "function") saveSession();
 };
 if ($("applyExamplePicksBtn")) $("applyExamplePicksBtn").onclick = applyExamplePresets;
+
+// Load picks from a .json file: {"<state key>": [[atom, ...], ...], ...}. Keys that are not picking
+// fields (e.g. a "_comment") are ignored. Reuses applyExamplePresets so the atom-count check,
+// normalisation, redraw and session save all behave exactly as they do for the bundled example.
+function applyPicksObject(obj, label) {
+  const known = Object.keys(state);
+  const picks = {}, unknown = [];
+  Object.keys(obj || {}).forEach(k => {
+    if (!Array.isArray(obj[k])) return;                 // skip _comment and other scalars
+    if (known.indexOf(k) < 0) { unknown.push(k); return; }
+    picks[k] = obj[k];
+  });
+  if (!Object.keys(picks).length) {
+    setExtractStatus("No picking fields in " + label + ". Keys must be one of: " + known.join(", "), "bad");
+    return;
+  }
+  const prev = window._examplePresets;
+  window._examplePresets = picks;
+  try { applyExamplePresets(); } finally { window._examplePresets = prev; }
+  if (unknown.length) setExtractStatus("Loaded " + label + "; ignored unknown field(s): " + unknown.join(", "), "warn");
+}
+if ($("loadPicksBtn")) $("loadPicksBtn").onclick = () => $("loadPicksInput").click();
+if ($("loadPicksInput")) $("loadPicksInput").onchange = ev => {
+  const f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => {
+    try { applyPicksObject(JSON.parse(fr.result), f.name); }
+    catch (err) { setExtractStatus("Could not read " + f.name + ": " + err.message, "bad"); }
+  };
+  fr.onerror = () => setExtractStatus("Could not read " + f.name + ".", "bad");
+  fr.readAsText(f);
+  ev.target.value = "";                                  // so the same file can be loaded again
+};
+if ($("savePicksBtn")) $("savePicksBtn").onclick = () => {
+  const out = {};
+  Object.keys(state).forEach(k => { if (Array.isArray(state[k]) && state[k].length) out[k] = state[k]; });
+  if (!Object.keys(out).length) { setExtractStatus("Nothing is picked yet.", "warn"); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }));
+  a.download = "picks.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setExtractStatus("Saved picks.json.", "ok");
+};
 
 if ($("checkNumberingBtn")) $("checkNumberingBtn").onclick = () => checkNumbering();
 if ($("viewNumberingBtn")) $("viewNumberingBtn").onclick = viewNumberingOverlay;

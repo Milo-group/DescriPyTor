@@ -7,6 +7,18 @@ import pandas as pd
 from utils.help_functions import *
 
 
+def atoms_to_zero_based(atoms, n_atoms: Optional[int] = None) -> np.ndarray:
+    """1-based atom numbers -> 0-based array indices; 0, negatives and numbers past n_atoms raise ValueError.
+
+    Every selector of a dipole frame goes through here, so one call cannot mix conventions
+    (the old per-selector guess read [0, 1, 2] as origin 0, y 0, plane 1).
+    """
+    idx = np.atleast_1d(np.asarray(atoms, dtype=int))
+    if (idx < 1).any() or (n_atoms is not None and (idx > n_atoms).any()):
+        raise ValueError(f"atom numbers are 1-based (1..{n_atoms or 'N'}); got {idx.tolist()}")
+    return idx - 1
+
+
 def calc_new_base_atoms(coordinates_array: npt.ArrayLike, atom_indices: npt.ArrayLike):  #help function for calc_coordinates_transformation
     """
     a function that calculates the new base atoms for the transformation of the coordinates.
@@ -130,7 +142,8 @@ def calc_dipole_gaussian(
     gauss_dipole_array : array-like
         Dipole as [dx, dy, dz, total] or [[...], ...]. If 'total' missing, it is computed.
     base_atoms_indices : sequence
-        Indices defining origin/y/plane per semantics above. Supports 1- or 0-based.
+        1-based atom numbers (as in Gaussian and the rest of the package) defining origin/y/plane per
+        semantics above. 0 or a number past the last atom raises ValueError.
     center_atoms : sequence, optional
         Atoms whose centroid becomes the frame origin, replacing the origin implied
         by base_atoms_indices. The y and plane selectors still come from
@@ -150,9 +163,7 @@ def calc_dipole_gaussian(
         return v * 0.0 if n < eps else (v / n)
 
     def _to0(idx_list: Sequence[int]) -> np.ndarray:
-        """Convert maybe-1-based indices to 0-based (heuristic: if any 0 present, assume already 0-based)."""
-        idx = np.asarray(idx_list, dtype=int)
-        return idx if (idx == 0).any() else (idx - 1)
+        return atoms_to_zero_based(idx_list, len(coords))
 
     def _centroid_selector(coords: np.ndarray, selector) -> np.ndarray:
         idx = _to0(selector if isinstance(selector, (list, tuple, np.ndarray)) else [selector])

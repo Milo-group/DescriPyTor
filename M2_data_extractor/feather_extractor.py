@@ -189,8 +189,9 @@ def gauss_first_split(log_text: str) -> List[str]:
     Returns:
         List[str]: A list of text sections after the two splits.
     """
-    # Split off everything before the final standard orientation block
-    after_std = re.split(FileFlags.STANDARD_ORIENTATION_START.value, log_text)[-1]
+    # Split off everything before the final standard orientation block; NoSymm jobs print only the input orientation (same table)
+    start = FileFlags.STANDARD_ORIENTATION_START.value if FileFlags.STANDARD_ORIENTATION_START.value in log_text else 'Input orientation:'
+    after_std = re.split(start, log_text)[-1]
     # Then split that by the main cutoff
     parts = re.split(FileFlags.MAIN_CUTOFF.value, after_std)
     return parts
@@ -601,16 +602,12 @@ def logs_to_feather(dir_path, feather_dir = 'feather_files'):
             try:
                 df, gauss_string_report = gauss_file_handler(file)
                 string_report+=gauss_string_report
+                string_report+=save_to_feather(df, os.path.join(feather_dir, file.split('.')[0]))  # inside the try: one unreadable log must not stop the folder
             except Exception as e:
                 print(f"Error processing file {file}: {e}")
                 string_report+=f"Error processing file {file}: {e}\n"
-                failed_files_string+=f"{file}\n"
+                failed_files_string=(failed_files_string or '')+f"{file}\n"
                 continue  # Skip to the next file
-
-            os.chdir('feather_files')
-            
-            string_report+=save_to_feather(df, file.split('.')[0])  # Assuming you want to remove the .log extension
-            os.chdir('..')
         else:
             continue
     if failed_files_string is not None:

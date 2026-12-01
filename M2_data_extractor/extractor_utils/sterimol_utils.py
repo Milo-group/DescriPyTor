@@ -724,7 +724,19 @@ def calc_loc_b1(best_plane, edited_coordinates_df, tol=B1_TANGENT_TOL):
     return loc_b1, int(len(atoms))
 
 
-def calc_sterimol(bonded_atoms_df, extended_df, visualize_bool=False):
+def b5_ties(b5, loc, delta=0.05):
+    """How decided the B5 atom is: B5_margin (winner minus the best other atom), the runner-up's loc_B5, and loc_B5 averaged over
+    near-ties, weights 1 - (B5max - B5_i)/delta clipped at 0.
+    A margin under ~0.05 A with a far-off runner-up means loc_B5 can jump between conformers or programs."""
+    b5, loc = np.asarray(b5, float), np.asarray(loc, float); o = np.argsort(b5)[::-1]
+    w = np.clip(1 - (b5[o[0]] - b5) / delta, 0, None)
+    two = len(b5) > 1
+    return {"B5_margin": float(b5[o[0]] - b5[o[1]]) if two else float("inf"), "locB5_runnerup": float(loc[o[1]]) if two else float("nan"),
+            "loc_B5_tieavg": float((w * loc).sum() / w.sum())}
+
+
+def calc_sterimol(bonded_atoms_df, extended_df, visualize_bool=False, margins=False):
+    """margins=True adds B5_margin, locB5_runnerup and loc_B5_tieavg (b5_ties); off by default so existing tables keep their columns."""
     edited_coordinates_df, index_list = filter_atoms_for_sterimol(bonded_atoms_df, extended_df)
 
     b1s, b1_b5_angle, planes, b1_normals = get_b1s_list(edited_coordinates_df)
@@ -783,6 +795,8 @@ def calc_sterimol(bonded_atoms_df, extended_df, visualize_bool=False):
         "B1_B5_azimuth": best_azimuth,
         "B1_B5_acute": best_acute
     }])
+    if margins:
+        for k, v in b5_ties(edited_coordinates_df["B5"], edited_coordinates_df["loc_B5"]).items(): result_df[k] = v
 
     if visualize_bool:
         from utils.visualize import plot_b1_visualization

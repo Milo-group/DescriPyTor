@@ -1028,10 +1028,6 @@ class Molecule:
                 return "{" + ",".join(map(str, v)) + "}"
             return str(v)
 
-        def _to0(idx_list):
-            arr = np.asarray(idx_list, dtype=int)
-            return arr if (arr == 0).any() else (arr - 1)
-
         origin_set, y_idx, plane_idx = _parse_base(atoms)
 
         dipole_df = calc_dipole_gaussian(self.coordinates_array,
@@ -1061,22 +1057,22 @@ class Molecule:
                 # used, so the drawn arrow and the reported components agree.
                 # calc_new_base_atoms reads a list in slot 0 as "origin =
                 # centroid of these atoms" and indexes coordinates 0-based,
-                # hence _to0 on every selector - the same convention
-                # calc_dipole_gaussian applies.
+                # hence atoms_to_zero_based on every selector, as in
+                # calc_dipole_gaussian.
                 # Grouped y/plane selectors collapse to their first atom for the
                 # preview only; the numbers above use the full centroids.
                 y_vis = y_idx[0] if isinstance(y_idx, (list, tuple)) else y_idx
                 plane_vis = plane_idx[0] if isinstance(plane_idx, (list, tuple)) else plane_idx
 
                 if center_atoms is not None and len(np.atleast_1d(center_atoms)) > 0:
-                    origin_grp = [int(i) for i in np.atleast_1d(_to0(center_atoms))]
+                    origin_grp = [int(i) for i in np.atleast_1d(atoms_to_zero_based(center_atoms))]
                 else:
-                    origin_grp = [int(i) for i in np.atleast_1d(_to0(origin_set))]
+                    origin_grp = [int(i) for i in np.atleast_1d(atoms_to_zero_based(origin_set))]
                 origin_world = np.asarray(self.coordinates_array)[origin_grp].mean(axis=0)
 
                 transformed = calc_coordinates_transformation(
                     np.asarray(self.coordinates_array),
-                    [origin_grp, int(_to0([y_vis])[0]), int(_to0([plane_vis])[0])],
+                    [origin_grp, int(atoms_to_zero_based([y_vis])[0]), int(atoms_to_zero_based([plane_vis])[0])],
                     origin=origin_world,
                 )
                 xyz_df = self.xyz_df.copy()
