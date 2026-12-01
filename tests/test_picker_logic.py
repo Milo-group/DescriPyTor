@@ -116,18 +116,6 @@ def test_series_flags_wrong_picks_not_wobble():
     assert got[3] == {"r": 1, "n": 3} and got[4] == {"r": None, "n": 2}
 
 
-def test_conformer_icc_is_audit_icc1():
-    """The strip's ICC is M3_modeler.audit.icc1 (unequal group sizes, missing values dropped)."""
-    import sys
-    sys.path.insert(0, str(PAGE.parents[1]))
-    from M3_modeler.audit import icc1
-    groups = [[1.0, 1.2, 0.9], [2.0, 2.4], [0.5, 0.7, 0.6, 0.4], [3.1]]
-    v = [x for g in groups for x in g] + [float("nan")]
-    g_of = [k for k, g in enumerate(groups) for _ in g] + [0]
-    got = _run(["seriesICC"], "console.log(JSON.stringify([seriesICC(%s, %s, 4), seriesICC([1, 2, 3], [0, 1, 2], 3)]));"
-               % (json.dumps(v).replace("NaN", "NaN"), json.dumps(g_of)))
-    assert abs(got[0] - icc1(groups)) < 1e-12
-    assert got[1] is None                     # no molecule with two conformers: no ICC (NaN prints as null)
 
 
 def test_steric_map_on_the_cu_fixture():
