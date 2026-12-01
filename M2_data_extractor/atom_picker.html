@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>DescriPyTor - 3D Atom Picker</title>
+<title>DescriPyTor - Visual extractor</title>
 <script src="/static/3Dmol-min.js"></script>
 <script>
 if (typeof $3Dmol === "undefined") {
@@ -1031,7 +1031,7 @@ if (typeof $3Dmol === "undefined") {
 </head>
 <body>
 <header>
-  <h1>DescriPyTor &middot; Visual Workflow</h1>
+  <h1>DescriPyTor &middot; Visual extractor</h1>
   <span class="hint">Load a structure, click the atoms that matter, extract the CSV.</span>
   <a class="micro-btn" id="toFeatureExplorer" href="/feature_explorer" title="Draw any descriptor on a molecule, with every control (opens on the molecule shown here)">Feature explorer</a>
   <button type="button" class="tour-start-btn" id="startTourBtn" title="Guided walkthrough (5 steps). Shift-click for the full atom-picking tour.">Tutorial</button>
@@ -1132,7 +1132,7 @@ if (typeof $3Dmol === "undefined") {
         <label for="loadFileBtn" style="font-size:12.5px;font-weight:500;color:#415165;">Load structure:</label>
         <input type="file" id="fileInput" hidden />
         <button type="button" id="loadFileBtn" title="Open a .xyz, .feather, .json, Gaussian .log or ORCA .out file">Load file…</button>
-        <button type="button" id="loadExampleMolBtn" title="Load the bundled unsubstituted benzene (basic.feather) into the 3D view">Load basic.feather</button>
+        <button type="button" id="loadExampleMolBtn" title="Load the bundled basic.feather into the 3D view: the parent molecule (X = H) of the bundled set of 10 substituted benzenes">Load basic.feather</button>
         </span>
         <button type="button" id="pasteBtn">Paste XYZ&hellip;</button>
         <label for="labelToggle"><input type="checkbox" id="labelToggle" checked /> index labels</label>
@@ -1162,7 +1162,7 @@ if (typeof $3Dmol === "undefined") {
     </div>
     <div class="sec-head collapsible" id="loadSecHead" onclick="toggleSec(this)" role="button" tabindex="0" aria-expanded="true"><span class="sec-num">1</span>Load<span class="sec-line"></span><span class="sec-chev">▼</span></div>
     <div class="sec-body">
-      <div class="small">Use <b>Load file</b> on the 3D view (<code>.xyz</code>, <code>.feather</code>, <code>.json</code>, Gaussian <code>.log</code> or ORCA <code>.out</code>), drop a file on the molecule, or paste XYZ. The bundled example is unsubstituted benzene (<code>basic.feather</code>). Atom numbers are <b>1-based</b> (Gaussian style).</div>
+      <div class="small">Use <b>Load file</b> on the 3D view (<code>.xyz</code>, <code>.feather</code>, <code>.json</code>, Gaussian <code>.log</code> or ORCA <code>.out</code>), drop a file on the molecule, or paste XYZ. The bundled example is <code>basic.feather</code>, the parent molecule (X = H) of the bundled set of 10 substituted benzenes. Atom numbers are <b>1-based</b> (Gaussian style).</div>
       <div class="row" style="margin-top:8px;align-items:center;">
         <label for="featherDirInput">Structure folder</label>
         <input type="text" id="featherDirInput" placeholder="path/to/your/feathers" style="flex:1;min-width:160px" autocomplete="off" />
@@ -1171,7 +1171,7 @@ if (typeof $3Dmol === "undefined") {
         <button type="button" id="applyExamplePicksBtn" title="Load the notebook atom picks for the benzene set">Apply example picks</button>
         <button type="button" id="loadPicksBtn" title="Fill the picks from a .json file, e.g. {&quot;sterimol&quot;:[[4,7]],&quot;charges&quot;:[[1]]}">Load picks…</button>
         <input type="file" id="loadPicksInput" accept=".json,application/json" hidden />
-        <button type="button" id="savePicksBtn" title="Save the picks now on screen to a .json file">Save picks…</button>
+        <button type="button" id="savePicksBtn" title="Save the picks now on screen to picks.json (read back by Load picks…). Not the extractor input: Save run config, in the Extract section, writes that">Save picks…</button>
       </div>
       <div class="work-progress" id="presetProgress" hidden role="progressbar" aria-label="Applying example picks">
         <div class="work-progress-bar" id="presetProgressBar"></div>
@@ -1310,7 +1310,7 @@ if (typeof $3Dmol === "undefined") {
         <button class="primary primary-save" type="button" id="extractBtn">Extract CSV</button>
         <button type="button" id="extractStopBtn" hidden>Stop</button>
         <button type="button" id="downloadCsvBtn" disabled>Download CSV</button>
-        <a class="dl" id="dlLink"><button type="button">Save picks</button></a>
+        <a class="dl" id="dlLink"><button type="button" title="Writes run_config.json, the input file that `descripytor extractor -i run_config.json` replays on a folder of feathers">Save run config</button></a>
         <button class="ok" type="button" id="copyBtn">Copy</button>
         <button type="button" id="resetBtn">Reset all</button>
       </div>
@@ -1337,8 +1337,8 @@ if (typeof $3Dmol === "undefined") {
         </summary>
         <div class="legend" style="margin-top:6px;">
           <b>Extract CSV</b> runs feature extraction and shows the table here. Use <b>Download CSV</b> to save it.<br/>
-          <b>Save picks</b> writes <code>run_config.json</code> if you want to rerun later:<br/>
-          <code id="runCmd">python descriptor_extractor.py --config run_config.json</code><br/>
+          <b>Save run config</b> writes <code>run_config.json</code>, the input file for rerunning later (<b>Save picks…</b> in the Load section writes <code>picks.json</code>, for <b>Load picks…</b>):<br/>
+          <code id="runCmd">descripytor extractor -i run_config.json -o features -f feathers/</code><br/>
           <b>Python</b> tab = paste into a notebook as <code>answers_dict</code>.
         </div>
       </details>
@@ -1499,7 +1499,7 @@ if (typeof $3Dmol === "undefined") {
       <span id="cvAlignAtomsBox" class="cv-f" style="display:none;">
         <input id="cvAlignAtoms" type="text" placeholder="click atoms in the view" title="atom numbers (1-based), at least 3; ranges like 1-6 work" style="width:150px" onchange="cvRenderStack()" />
         <button type="button" class="cv-pickbtn" data-target="cvAlignAtoms" aria-pressed="false" onclick="cvPickToggle('cvAlignAtoms')" title="numbers appear on the first conformer; click the atoms to fit on, click one again to drop it">&#9757; pick in view</button>
-        <button type="button" onclick="cvUsePicked('cvAlignAtoms')" title="the atoms picked in the 3D picker above">use picked</button>
+        <button type="button" onclick="cvUsePicked('cvAlignAtoms')" title="the atoms picked on the molecule above">use picked</button>
       </span>
       <label class="cv-f cv-chk" title="list each geometry once. Copies that overlay within 0.05 Å fold on their own. A close match (0.05–0.15 Å, torsions agreeing) stays in the list until you accept it">
         <input type="checkbox" id="cvDedup" checked onchange="cvDupChanged()" /> merge duplicates</label>
@@ -1557,12 +1557,12 @@ if (typeof $3Dmol === "undefined") {
         <span class="cv-ens-tool"><b>Measure</b>
           <input id="cvMeasAtoms" type="text" placeholder="2 atoms: distance · 3: angle · 4: dihedral · two with ; to plot one against the other" style="width:300px" onkeydown="if(event.key==='Enter')cvEnsMeasure()" />
           <button type="button" class="cv-pickbtn" data-target="cvMeasAtoms" aria-pressed="false" onclick="cvPickToggle('cvMeasAtoms')" title="numbers on the atoms of the view; click 2, 3 or 4 atoms in it, in order">&#9757; pick in view</button>
-          <button type="button" onclick="cvUsePicked('cvMeasAtoms')" title="the atoms picked in the 3D picker above, in the order picked">use picked</button>
+          <button type="button" onclick="cvUsePicked('cvMeasAtoms')" title="the atoms picked on the molecule above, in the order picked">use picked</button>
           <button type="button" class="ok" onclick="cvEnsMeasure()">Measure</button></span>
         <span class="cv-ens-tool"><b>Sterimol</b>
           <input id="cvStAxis" type="text" placeholder="axis: from, to (e.g. 2,1)" style="width:150px" onkeydown="if(event.key==='Enter')cvEnsSterimol()" />
           <button type="button" class="cv-pickbtn" data-target="cvStAxis" aria-pressed="false" onclick="cvPickToggle('cvStAxis')" title="numbers on the atoms of the view; click the axis in it: first the atom it starts from, then the first atom of the group">&#9757; pick in view</button>
-          <button type="button" onclick="cvUsePicked('cvStAxis')" title="the first two atoms picked in the 3D picker above">use picked</button>
+          <button type="button" onclick="cvUsePicked('cvStAxis')" title="the first two atoms picked on the molecule above">use picked</button>
           <button type="button" class="ok" onclick="cvEnsSterimol()" title="DescriPyTor's own Sterimol (the server's Python) on every conformer, whole molecule, CPK radii">Compute</button>
           <label class="small" style="display:inline-flex;align-items:center;gap:4px;" title="φ on the first structure of each panel: the blue wedge from B1 around to B5.">
             <input type="checkbox" id="cvSterShow" onchange="cvRedrawKeep()" /> on the structures
@@ -2077,7 +2077,7 @@ async function loadStructureFile(file) {
 function updateMolInfoBadge(name, atomCount, energy) {
   const badge = document.getElementById('molInfoBadge');
   if (!badge) return;
-  const e = Number.isFinite(+energy) ? +energy : null;
+  const e = energy != null && Number.isFinite(+energy) && +energy !== 0 ? +energy : null;   // a QM total energy is never exactly 0: 0 means the file had none
   badge.style.display = 'flex';
   badge.innerHTML = `<span class="mol-dot"></span><span>${esc(name || 'molecule')}</span><span class="mol-count">${atomCount} atoms</span>` +
     (e == null ? "" : `<span class="mol-count">E = ${e.toFixed(6)}</span>`);
@@ -5029,7 +5029,7 @@ function cvGroups() {
 }
 function cvUsePicked(id) {
   const p = window._numberingPicked || [];
-  if (!p.length) return alert('Pick atoms in the 3D picker above first.');
+  if (!p.length) return alert('Pick atoms on the molecule above first.');
   $(id).value = (id === 'cvStAxis' ? p.slice(0, 2) : id === 'cvAlignAtoms' ? p : p.slice(0, 4)).join(',');
   if (id === 'cvAlignAtoms') { $('cvAlignMode').value = 'atoms'; $('cvAlignAtomsBox').style.display = 'inline-flex'; cvRenderStack(); }
 }

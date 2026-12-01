@@ -15,7 +15,7 @@ before trusting a table: [EXTRACTION_PROTOCOL.md](EXTRACTION_PROTOCOL.md).
 ## 1. Install
 
 ```bash
-conda create -n descripytor python=3.10 -y
+conda create -n descripytor python=3.11 -y
 conda activate descripytor
 pip install descripytor            # or, from a clone: pip install -e ".[dev]"
 ```
@@ -28,11 +28,11 @@ The example uses the 18 aryl substrates and measured outcomes that ship with the
 (`descripytor/examples/baptiste_products`).
 
 **Step 1: Gaussian logs to `.feather`.** One file per molecule, holding the geometry, charges
-(NBO, Hirshfeld, CM5), dipole, polarizability and vibrational modes. The command asks for the
-log folder and writes `feather_files/` inside it.
+(NBO, Hirshfeld, CM5), dipole, polarizability and vibrational modes. Give the log folder with `-f`
+(the command asks for it if you do not); the feathers go to `-o`, by default `feather_files/` inside the log folder.
 
 ```bash
-descripytor logs_to_feather
+descripytor logs_to_feather -f path/to/logs -o path/to/feather_files    # without -f it asks for the folder
 ```
 
 Skip this step for the example: its `.feather` files are already made.
@@ -70,7 +70,7 @@ numbers. Groups are separated by spaces and atoms within a group by commas:
 That asks for the dipole in the ring frame (origin at the centroid of atoms 23–28, y towards
 23, the plane through 1), charges on atoms 8 and 1, three charge differences, Sterimol along
 1→23 and 1→3, four bond lengths, and one angle plus one dihedral. Every key is listed in
-[§6.1](#61-input-json-keys).
+[§6.1](#61-input-json-keys). The visual extractor's **Save run config** button (§4) writes this file from your picks.
 
 **Step 3: extract.**
 
@@ -124,7 +124,7 @@ mols.get_sterimol_dict([[1, 23], [1, 3]])       # the same for every molecule, a
 descripytor visual            # --port 7432 (default), --host 127.0.0.1, --no-browser
 ```
 
-This opens the 3D atom picker at `http://127.0.0.1:7432/visual`. Load a folder, click atoms to build the selections
+This opens the visual extractor at `http://127.0.0.1:7432/visual`. Load a folder, click atoms to build the selections
 and extract, all on one page. The feature explorer is one click away in the header; it also opens directly with
 `descripytor feature_explorer` and has its own manual with screenshots, [FEATURE_EXPLORER.md](FEATURE_EXPLORER.md).
 
@@ -163,7 +163,7 @@ A key is matched by its start, case-insensitively, so the long labels saved by t
 
 | key | value | gives |
 |---|---|---|
-| `Sterimol` | pairs `base,direction` | B1, B5, L, loc_B1, loc_B5, θ (`B1_B5_angle`), the in-plane azimuth and its acute form |
+| `Sterimol` | pairs `base,direction` | B1, B5, L, loc_B1, loc_B5, θ (`B1_B5_angle`), the in-plane azimuth and its acute form. θ (0–90°) is the angle between the vector to the B₅ atom and the plane that contains the Sterimol axis and is parallel to the B₁ face; it is 0 when the B₅ atom lies in that plane. |
 | `Drop atoms` | atoms | leave these atoms out of every Sterimol fragment |
 | `Dipole` | `o,y,p` or `o1,o2,…,y,p` | dipole x/y/z and total in the frame: origin at `o` (or the centroid of `o1…`), y towards `y`, xy-plane through `p` |
 | `Center atoms` | atoms | move the dipole frame's origin to the centroid of these atoms, keeping its axes |
@@ -172,9 +172,11 @@ A key is matched by its start, case-insensitively, so the long labels saved by t
 | `Bond length` | pairs | distance |
 | `Bond angle` | triplets or quadruplets | angle, or (unsigned) dihedral |
 | `Stretching` | bonded pairs | frequency and amplitude of the mode that moves most along the bond |
-| `Stretch` / `Upper stretch` | cm⁻¹ | the window searched: default 1400–3500. Widen the upper edge for O–H (about 3650) |
+| `Stretch` | cm⁻¹ | lower edge of the stretch window, default 1400 |
+| `Upper stretch` | cm⁻¹ | upper edge of the stretch window, default 4000 |
 | `Bending` | pairs sharing a centre, or triplets | frequency and amplitude of the strongest bending mode |
 | `Bend` | cm⁻¹ | lowest frequency considered, default 1300 |
+| `Upper bend` | cm⁻¹ | highest frequency considered, default 1800 |
 | `Ring` | one ring atom (optionally a second, to choose between fused rings) | the two ring modes along and across the primary–para axis, with their angles to it |
 
 `parameters={"Radii": "CPK", "Isotropic": True}` is the second argument of
@@ -202,11 +204,17 @@ Check `mol.bonds_df` when a descriptor looks wrong.
 ```text
 descripytor visual_extractor [--port N] [--host H] [--no-browser]
 descripytor feature_explorer [--mol NAME] [--preset NAME] [--port N] [--host H] [--no-browser]
-descripytor extractor       -i input.json -o out_name [-f feather_dir]
-descripytor logs_to_feather (asks for the log folder)
-descripytor sterimol        (asks for an .xyz folder, atom pairs and radii; writes xyz_sterimol.csv)
-descripytor cube            (asks for a .cube folder and atom pairs; writes cube_sterimol.csv)
+descripytor extractor       -i input.json -o NAME [-f FEATHER_FOLDER]     # -f default: the current folder
+descripytor model           -m regression -f features.csv [-t target.csv] [-y output]
+                            [--min-features N] [--max-features N] [--top-n N] [--threshold R2]
+                            [-j N] [--bool-parallel] [--leave-out NAME ...]
+descripytor pipeline        {build,adopt,submit,status,retry,reset,watch,fetch} protocol.json   (see PIPELINE.md)
+descripytor logs_to_feather [-f LOG_FOLDER] [-o OUT_FOLDER]              # OUT default: LOG_FOLDER/feather_files
+descripytor sterimol        [-f XYZ_FOLDER] [-a "1,2 3,4"] [-r CPK|bondi] [-o OUT.csv]   # OUT default: xyz_sterimol.csv in the folder
+descripytor cube            [-f CUBE_FOLDER] [-a "1,2 3,4"] [-o OUT.csv]                 # OUT default: cube_sterimol.csv in the folder
 ```
+
+`extractor -o NAME` writes `NAME_<timestamp>.csv` and `NAME_<timestamp>_correlation_table.csv` and prints diagnostics. `model` stops after the ranking and asks which model to report (enter its number, or -1 to skip). Atoms are 1-based, the two atoms of one axis joined by a comma, axes separated by a space. The three converters ask for what is missing when `-f` or `-a` is left out, and ask nothing when both are given; a bad folder or atom string stops with a one-line message. `sterimol` and `cube` write B1, B5, L and loc_B5 as `extractor` does, but their `B1_B5_angle` column is the angle between the B1 and B5 directions seen along the axis (0–180°), not θ; use `extractor` for θ.
 
 ## 7. Running the tests
 

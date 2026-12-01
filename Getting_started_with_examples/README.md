@@ -18,7 +18,7 @@ jupyter notebook Getting_started_with_examples/Practical_Notebook_Features.ipynb
 | bundled Baptiste set | 18 product `.feather` files plus outcomes (`descripytor.examples.baptiste_example_dir()`) |
 | `cube_example/` | Three electron-density cubes for cube Sterimol |
 | `input_example.json` | A saved extraction input — replayable from the CLI |
-| `descriptor_extraction_toolkit/` | The 3D atom picker, multi-engine extraction, web app |
+| `descriptor_extraction_toolkit/` | The visual extractor, multi-engine extraction, web app |
 
 ---
 
@@ -40,7 +40,7 @@ Load with `descripytor.examples.baptiste_example_dir()`.
 
 ### 1. Extract descriptors without writing code
 
-Start the 3D picker on the bundled benzene set:
+Start the visual extractor on the bundled benzene set:
 
 ```bash
 descripytor visual

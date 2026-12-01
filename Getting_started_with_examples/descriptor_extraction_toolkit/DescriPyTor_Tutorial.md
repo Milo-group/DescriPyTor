@@ -53,7 +53,7 @@ Use the GUI when you want to:
 
 Atom picking in the GUI:
 
-![3D atom picker](../../docs/images/atom-picker.png)
+![Visual extractor](../../docs/images/atom-picker.png)
 
 ### Step 2. Reuse a saved extraction config
 

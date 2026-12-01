@@ -13,7 +13,18 @@
   runner-up means loc_B5 can jump between conformers. Off by default, so tables keep their columns.
 - **%V_bur in a frame fixed by the complex:** `metal_complex.VBUR_FRAME = "donors"` turns the %V_bur grid with the
   metal and its two donors, so the value no longer moves when the file is rotated. The default stays `"lab"`.
-- **Atom picker:** Load picks and Save picks read and write the picks as a .json file.
+- **Visual extractor:** Load picks and Save picks read and write the picks as a .json file (`picks.json`). The Extract
+  section's button is now **Save run config**: it writes `run_config.json`, the input of `descripytor extractor -i`.
+  The page is called the visual extractor everywhere (it was the 3D atom picker, and Visual Workflow in its header).
+  A file without an energy no longer shows `E = 0.000000` in the molecule header. The text for `basic.feather` says what it
+  is: the parent (X = H) of the bundled set of 10 substituted benzenes.
+- **Command line:** `descripytor logs_to_feather -f LOG_FOLDER [-o OUT_FOLDER]`, `descripytor sterimol -f XYZ_FOLDER -a "1,2 3,4"
+  [-r CPK|bondi] [-o OUT.csv]` and `descripytor cube -f CUBE_FOLDER -a "1,2 3,4" [-o OUT.csv]` run without questions; without
+  the options they ask as before. A bad folder or atom string stops with a one-line message. Every command's `--help` has an
+  example, and `extractor -f` says it defaults to the current folder.
+- **Docs:** the vibration windows in WORKFLOW 6.1 match the code (stretch 1400–4000, bend 1300–1800, `Upper bend`); θ is
+  defined as the angle between the vector to the B5 atom and the plane through the Sterimol axis parallel to the B1 face;
+  Python 3.9–3.11 with tests on 3.11; the README shows the input JSON and what `extractor -o` and `model` write and ask.
 - `M2_data_extractor.extractor_utils.sterimol_utils` imports on its own; before, it needed `data_extractor` imported first
   ("No module named 'bond_graph'").
 

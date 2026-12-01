@@ -91,7 +91,7 @@
     <h2 style="margin-top:16px;">3 &middot; Actions</h2>
     <label class="check"><input id="logsToFeathers" type="checkbox" /> convert logs to feathers first</label>
     <label class="check"><input id="deriveXyz" type="checkbox" /> derive XYZ files from feathers for XYZ engines</label>
-    <label class="check"><input id="runPicker" type="checkbox" checked /> launch atom picker after preparation</label>
+    <label class="check"><input id="runPicker" type="checkbox" checked /> launch visual extractor after preparation</label>
     <label class="check"><input id="validate" type="checkbox" checked /> run lightweight validation/check script</label>
     <label>Optional SMILES CSV for conformer search</label>
     <input id="smilesCsv" placeholder="path/to/smiles.csv" />
@@ -123,7 +123,7 @@
     <h2>6 &middot; Notes</h2>
     <textarea id="notes">Recommended flow:
 1. Convert logs to feathers when needed.
-2. Open one representative feather in the atom picker.
+2. Open one representative feather in the visual extractor.
 3. Pick atom groups and save run_config.json.
 4. Run descriptor_extractor.py with derive_xyz_from_feathers enabled if you do not maintain a separate xyz_dir.</textarea>
   </section>

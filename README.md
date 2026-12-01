@@ -31,10 +31,10 @@ Modeled after the R package *MoleculaR* ([docs](https://barkais.github.io/)).
 
 ## Install
 
-Python 3.9 to 3.11 (3.10 is what we test most). A conda environment is the easiest way to get RDKit.
+Python 3.9 to 3.11 (the automated tests run on 3.11). A conda environment is the easiest way to get RDKit.
 
 ```bash
-conda create -n descripytor python=3.10 -y
+conda create -n descripytor python=3.11 -y
 conda activate descripytor
 pip install descripytor
 descripytor --help
@@ -74,8 +74,8 @@ feathers; **Apply example picks** selects the atoms; **Extract CSV** computes th
 The same without a browser:
 
 ```bash
-descripytor logs_to_feather                                        # Gaussian .log -> .feather (asks for the folder)
-descripytor extractor -i input.json -o features -f feathers/       # the feature table
+descripytor logs_to_feather -f logs/ -o feathers/                  # Gaussian .log -> .feather
+descripytor extractor -i input.json -o features -f feathers/       # the feature table (input.json: see Command line)
 ```
 
 ---
@@ -108,7 +108,9 @@ and dihedrals with their values. Atom numbers are **1-based**, as in Gaussian.
 </p>
 
 - **Extract CSV** runs the picks on every `.feather` in the folder; **Download CSV** saves the table.
-- **Save picks** writes the input file that `descripytor extractor` replays on another set.
+- **Save run config** writes `run_config.json`, the input file that `descripytor extractor -i run_config.json` replays on another set
+  (see [Command line](#command-line)). **Save picks…** and **Load picks…** (next to the structure folder) write and read `picks.json`,
+  only the atom picks, to carry them between sessions.
 - **Check numbering** confirms the picked atoms are the same element in every file.
 - Further down the page: a conformer viewer that overlays an ensemble with RMSD, and a vibration-mode player.
 - **Tutorial** (top right) is a short walkthrough.
@@ -150,15 +152,15 @@ they open.
 descripytor <command> [options]            descripytor --help            descripytor <command> --help
 
 Pages
-  visual_extractor   pick atoms on a molecule, extract descriptors for a folder                    (alias: visual)
+  visual_extractor   the visual extractor: pick atoms on a molecule, extract descriptors for a folder    (alias: visual)
   feature_explorer   draw any descriptor on the molecule                                           (alias: theta)
 
 Batch
-  model              search linear regression models over a feature table
   extractor          descriptors for a folder of .feather files, from an input file of atom choices
+  model              search linear regression models over a feature table
   pipeline           SMILES -> structures -> chained cluster stages (GOAT / UMA / xTB / ORCA / Gaussian)
 
-Converters (they ask for their inputs)
+Converters (give -f, and -a for the atoms, to run without questions; without them they ask)
   logs_to_feather    Gaussian .log files -> .feather
   sterimol           Sterimol from .xyz files
   cube               Sterimol from Gaussian cube files
@@ -166,11 +168,40 @@ Converters (they ask for their inputs)
 
 | Command | Options |
 |---|---|
-| `visual_extractor` | `--port` (7432), `--host`, `--no-browser` |
-| `feature_explorer` | `--mol NAME`, `--preset NAME`, `--port`, `--host`, `--no-browser` |
-| `extractor` | `-i input.json`, `-o output_name`, `-f feather_dir` |
-| `model` | `-m regression`, `-f features.csv`, `-t targets.csv`, `--min-features`, `--max-features`, `--top-n`, `--leave-out NAME ...`, `-j` |
+| `visual_extractor` | `--port N` (7432), `--host H` (127.0.0.1), `--no-browser` |
+| `feature_explorer` | `--mol NAME`, `--preset NAME`, `--port N` (7432), `--host H`, `--no-browser` |
+| `extractor` | `-i input.json` (required), `-o NAME` (required), `-f FEATHER_FOLDER` (default: the current folder) |
+| `model` | `-m regression` (required), `-f features.csv` (required), `-t targets.csv`, `-y NAME`, `-j N`, `--min-features N`, `--max-features N`, `--top-n N`, `--bool-parallel`, `--threshold R2`, `--leave-out NAME ...` |
 | `pipeline` | `{build,adopt,submit,status,retry,reset,watch,fetch} protocol.json` and its flags ([docs/PIPELINE.md](https://github.com/Milo-group/DescriPyTor/blob/main/docs/PIPELINE.md)) |
+| `logs_to_feather` | `-f LOG_FOLDER`, `-o OUT_FOLDER` (default `LOG_FOLDER/feather_files`) |
+| `sterimol` | `-f XYZ_FOLDER`, `-a "1,2 3,4"`, `-r CPK` or `bondi` (default CPK), `-o OUT.csv` (default `xyz_sterimol.csv` in the folder) |
+| `cube` | `-f CUBE_FOLDER`, `-a "1,2 3,4"`, `-o OUT.csv` (default `cube_sterimol.csv` in the folder) |
+
+Atoms for `sterimol` and `cube` are 1-based: the two atoms of one axis joined by a comma, several axes separated by a
+space. Without `-f` or `-a`, these three commands ask for what is missing, as before; with both, they ask nothing.
+
+**`extractor`.** `-o features` writes `features_<timestamp>.csv` (one row per molecule) and
+`features_<timestamp>_correlation_table.csv`, and prints diagnostics (columns with missing values, near-duplicate
+columns). `-f` is the folder of `.feather` files; without it the current folder is used. `-i` is a small JSON file that
+says which atoms each descriptor reads (groups separated by spaces, atoms within a group by commas, all 1-based):
+
+```json
+{
+  "Dipole": "23,24,25,26,27,28,23,1",
+  "Charges": "8,1",
+  "Charge difference": "8,3 8,1 3,1",
+  "Sterimol": "1,23 1,3",
+  "Bond length": "1,2 1,23 1,3 3,8",
+  "Bond angle": "23,1,3 23,1,2,3"
+}
+```
+
+That is: the dipole in the ring frame (origin at the centroid of atoms 23-28, y towards 23, the plane through 1); charges on
+atoms 8 and 1; three charge differences; Sterimol along 1→23 and 1→3; four bond lengths; one angle and one dihedral. Every key,
+including the vibration windows, is in [docs/WORKFLOW.md, section 6.1](https://github.com/Milo-group/DescriPyTor/blob/main/docs/WORKFLOW.md#61-input-json-keys).
+You do not have to write this file: the visual extractor's **Save run config** button writes it from your picks.
+
+**`model`.** It stops after the ranking of the best models and asks which one to report: enter its number, or `-1` to skip the report.
 
 Example:
 
@@ -179,7 +210,11 @@ Example:
 # after pip install, use your own input file and feather folder)
 descripytor extractor -i descripytor/examples/feather_example/input_example.json \
                       -o feature_set -f descripytor/examples/feather_example
+
+descripytor sterimol -f xyz_folder/ -a "1,2 3,4" -r CPK -o sterimol.csv     # no questions asked
 ```
+
+`sterimol` and `cube` give B1, B5, L and loc_B5 like `extractor`, but their `B1_B5_angle` column is the angle between the B1 and B5 directions seen along the axis (0–180°), not θ. Use `extractor` (or the Python API) for θ.
 
 ---
 
@@ -238,7 +273,7 @@ descriptors you already understand, each read in a frame you define.
 
 | Family | What you give it | What you get |
 |---|---|---|
-| **Sterimol** | `[origin, attached]` atom pair | `L`, `B1`, `B5`, where along the axis they sit (`loc_B1`, `loc_B5`), and θ, the angle between B<sub>1</sub> and B<sub>5</sub> |
+| **Sterimol** | `[origin, attached]` atom pair | `L`, `B1`, `B5`, where along the axis they sit (`loc_B1`, `loc_B5`), and θ (0–90°): the angle between the vector to the B<sub>5</sub> atom and the plane that contains the Sterimol axis and is parallel to the B<sub>1</sub> face; 0 when the B<sub>5</sub> atom lies in that plane |
 | **Cube Sterimol** | a density `.cube` file | Sterimol from the electron density instead of tabulated radii |
 | **Charges** | single atoms | NBO / Hirshfeld / CM5 values per atom |
 | **Charge difference** | atom pair `[a, b]` | `q_a − q_b`, per charge scheme |

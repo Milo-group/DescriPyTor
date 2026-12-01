@@ -35,10 +35,10 @@ A `.feather` brings the dipole and the vibration modes; a `.xyz` gives geometry 
 
 Or export:
 
-- **Save picks** → `run_config.json` for `descriptor_extractor.py --config`
+- **Save run config** → `run_config.json`, the input for `descripytor extractor -i run_config.json` (**Save picks…** writes `picks.json`, for **Load picks…**)
 - **Python `answers_dict`** → paste into a notebook
 
-`atom_picker.html` opens on bundled `basic.feather` (unsubstituted benzene) when you run
+`atom_picker.html` (the visual extractor) opens on bundled `basic.feather` (the parent, X = H, of the 10 substituted benzenes) when you run
 `descripytor visual`. Load any `.xyz` or `.feather`.
 
 ## 2. Configure engines

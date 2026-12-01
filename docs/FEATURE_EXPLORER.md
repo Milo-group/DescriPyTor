@@ -53,11 +53,11 @@ descripytor feature_explorer --mol ligand_1 --preset "theta construction"      #
 
 `descripytor feature_explorer` starts the same local server as `descripytor visual` (default port 7432, `--port` to
 change it, `--no-browser` to skip opening a tab) and opens `/feature_explorer`. If a server is already running on
-that port, it reuses it and just opens the page. `descripytor visual` still opens the atom picker; the
+that port, it reuses it and just opens the page. `descripytor visual` still opens the visual extractor; the
 explorer is at `/feature_explorer` on the same server either way.
 
 The page is served from the Flask server, and it then compares its numbers with the
-package's Python on every pick ([section 12](#12-checking-the-numbers)). Inside the atom picker
+package's Python on every pick ([section 12](#12-checking-the-numbers)). Inside the visual extractor
 (`/visual`) the explorer runs embedded, with a **Use in Sterimol ↗** button that sends the active
 base → axis pair back as a Sterimol selection.
 

@@ -260,7 +260,7 @@ def run_experiment(
 
 
 def run_visual_app(host=None, port=None, open_browser=True, page="/visual"):
-    """Open the 3D atom picker in a browser."""
+    """Open the visual extractor (the page at /visual) in a browser."""
     _ensure_project_on_path()
     from M2_data_extractor.gui_server import serve
 
@@ -270,15 +270,15 @@ def run_visual_app(host=None, port=None, open_browser=True, page="/visual"):
 CLI_HELP = """DescriPyTor: molecular descriptors from quantum-chemistry output, and the models built on them.
 
 Pages (each opens in the browser; the two link to each other):
-  visual_extractor   pick atoms on a molecule, extract descriptors for a folder of structures
+  visual_extractor   the visual extractor: pick atoms on a molecule, extract descriptors for a folder of structures
   feature_explorer   draw any descriptor on the molecule: Sterimol, cone angle, %Vbur, dipole, charges, lengths, angles
 
 Batch commands:
   extractor          descriptors for a folder of .feather files, from an input file of atom choices
   model              search linear regression models over a feature table
-  pipeline          SMILES -> structures -> chained cluster stages (GOAT / UMA / xTB / ORCA / Gaussian)
+  pipeline           SMILES -> structures -> chained cluster stages (GOAT / UMA / xTB / ORCA / Gaussian)
 
-Converters (they ask for their inputs):
+Converters (give -f, and -a for the atoms, to run without questions; without them they ask):
   logs_to_feather    Gaussian .log files -> .feather
   sterimol           Sterimol from .xyz files
   cube               Sterimol from Gaussian cube files"""
@@ -286,6 +286,9 @@ CLI_EPILOG = """examples:
   descripytor visual_extractor
   descripytor feature_explorer --mol ligand_1 --preset "theta construction"
   descripytor extractor -i input.json -o features -f feathers/
+  descripytor logs_to_feather -f logs/ -o feathers/
+  descripytor sterimol -f xyz/ -a "1,2 3,4" -r CPK
+  descripytor cube -f cubes/ -a "1,2"
   descripytor model -m regression -f features.csv -t targets.csv --min-features 2 --max-features 3
   descripytor pipeline status protocol.json
 
@@ -321,6 +324,73 @@ def run_feature_extraction(input_file, output_file = 'features_set', molecules_d
 def load_molecules(molecules_dir_name, renumber=False):
     _load_runtime_dependencies()
     return Molecules(molecules_dir_name, renumber=renumber)
+
+
+def parse_atoms(text):
+    """'1,2' -> [1, 2]; '1,2 3,4' -> [[1, 2], [3, 4]]. 1-based. A bad string stops with a one-line error."""
+    try:
+        groups = [[int(a) for a in g.split(",")] for g in text.split()]
+        if not groups or any(a < 1 for g in groups for a in g):
+            raise ValueError
+    except ValueError:
+        raise SystemExit(f"descripytor: bad atoms {text!r}: use 1-based numbers, commas inside a group, spaces between groups, e.g. \"1,2 3,4\"")
+    return groups[0] if len(groups) == 1 else groups
+
+
+def _folder_with(folder, suffix):
+    """The folder as an absolute path, or a one-line error when it is missing or has no *suffix files."""
+    folder = os.path.abspath(folder)
+    if not os.path.isdir(folder):
+        raise SystemExit(f"descripytor: {folder} is not a folder")
+    if not any(f.endswith(suffix) for f in os.listdir(folder)):
+        raise SystemExit(f"descripytor: no {suffix} files in {folder}")
+    return folder
+
+
+def run_logs_to_feather(args):
+    folder = _folder_with(args.folder or input("Enter the path to the log files directory: "), ".log")
+    _load_runtime_dependencies()
+    if args.output:
+        logs_to_feather(folder, os.path.abspath(args.output))
+    else:
+        logs_to_feather(folder)
+
+
+def run_cube(args):
+    ask = args.folder is None or args.atoms is None                               # the old dialogue when an option is missing
+    out = os.path.abspath(args.output) if args.output else None                   # resolved now: cube_many changes the working folder
+    folder, atoms = args.folder, args.atoms
+    while True:
+        folder = _folder_with(folder or input("Enter the full path to directory with cube files: "), ".cube")
+        atoms = parse_atoms(atoms or input("Enter the atom indices: "))
+        _load_runtime_dependencies()
+        result = cube_many(folder, atoms)
+        target = out or os.path.join(folder, "cube_sterimol.csv")
+        result.sterimol_df.to_csv(target)
+        print(f"Sterimol values saved to {target}")
+        if not ask or input("Do you want to input another directory? (yes/no): ").strip().lower() != "yes":
+            break
+        folder = atoms = None
+
+
+def run_sterimol(args):
+    ask = args.folder is None or args.atoms is None
+    out = os.path.abspath(args.output) if args.output else None                   # resolved now: Molecules_xyz changes the working folder
+    folder, atoms = args.folder, args.atoms
+    while True:
+        folder = _folder_with(folder or input("Enter the path to the xyz files directory: "), ".xyz")
+        atoms = parse_atoms(atoms or input("Enter the atom indices: "))
+        _load_runtime_dependencies()
+        default = list(inspect.signature(Molecules_xyz.get_sterimol_df).parameters.values())[2].default
+        radii = args.radii or ((input(f"Enter the radii (default: {default}): ") or default) if ask else default)
+        df = Molecules_xyz(folder).get_sterimol_df(atoms, radii=radii)
+        target = out or os.path.join(folder, "xyz_sterimol.csv")
+        df.to_csv(target)
+        print(df.head())
+        print(f"Sterimol values saved to {target}")
+        if not ask or input("Do you want to input another directory? (yes/no): ").strip().lower() != "yes":
+            break
+        folder = atoms = None
 
 
 def _bar(done, n, width=24):
@@ -387,13 +457,15 @@ def main():
     raw = argparse.RawDescriptionHelpFormatter
     parser = argparse.ArgumentParser(prog="descripytor", usage="descripytor [-h] [-V] <command> [options]", formatter_class=raw, description=CLI_HELP, epilog=CLI_EPILOG)
     parser.add_argument("-V", "--version", action="version", version="descripytor " + __version__)
-    subparsers = parser.add_subparsers(dest="command", metavar="<command>", help=argparse.SUPPRESS)      # listed, grouped, in the description
+    subparsers = parser.add_subparsers(dest="command", metavar="<command>", help=argparse.SUPPRESS, prog="descripytor")      # listed, grouped, in the description
 
     visual_parser = subparsers.add_parser(
-        "visual_extractor", aliases=["visual"], help="Open the 3D atom picker in a browser", formatter_class=raw,
-        description="The atom picker: load a .xyz or .feather, click the atoms each descriptor is read at (the molecule is drawn by\n"
+        "visual_extractor", aliases=["visual"], help="Open the visual extractor (pick atoms, extract a CSV) in a browser", formatter_class=raw,
+        description="The visual extractor: load a .xyz or .feather, click the atoms each descriptor is read at (the molecule is drawn by\n"
                     "the feature explorer), and extract the feature table for a folder of feathers.\n"
-                    "Starts a local server and opens http://127.0.0.1:7432/visual. Ctrl+C stops it.",
+                    "Its Save run config button writes the input.json that `descripytor extractor -i` replays.\n"
+                    "Starts a local server and opens http://127.0.0.1:7432/visual. Ctrl+C stops it.\n"
+                    "Example:\n  descripytor visual_extractor --port 7500 --no-browser",
     )
     visual_parser.add_argument(
         "--no-browser",
@@ -407,7 +479,8 @@ def main():
         help="Open the feature explorer (Sterimol, cone angle, %%Vbur, dipoles, charges) in a browser", formatter_class=raw,
         description="The feature explorer (until October 2026: the Sterimol theta explorer). Draws B1, B5, L, loc B5, theta, the cone\n"
                     "angle, %Vbur, dipole frames, charges, lengths and angles on the molecule, stacks aligned structures, and exports\n"
-                    "figures. Same server as visual_extractor, at /feature_explorer. Manual: " + DOCS + "FEATURE_EXPLORER.md",
+                    "figures. Same server as visual_extractor, at /feature_explorer. Manual: " + DOCS + "FEATURE_EXPLORER.md\n"
+                    "Example:\n  descripytor feature_explorer --mol ligand_1 --preset \"theta construction\"",
     )
     theta_parser.add_argument("--mol", default=None, help="Open this built-in structure, e.g. ligand_1")
     theta_parser.add_argument("--preset", default=None,
@@ -417,7 +490,8 @@ def main():
     theta_parser.add_argument("--port", type=int, default=None, help="Port (default 7432)")
     model_parser = subparsers.add_parser("model", help="Search linear regression models",
         description="Search linear regression models over every combination of min..max features of a\n"
-                    "feature table, keep the best, and write the report. Example:\n"
+                    "feature table, keep the best, and write the report. It stops after the ranking and asks which model to report:\n"
+                    "enter its number, or -1 to skip. Example:\n"
                     "  descripytor model -m regression -f features.csv -t targets.csv --min-features 2 --max-features 3", formatter_class=raw)
     model_parser.add_argument("-m", "--mode", choices=["regression"], required=True,
                               help="Which task to run.")
@@ -432,15 +506,35 @@ def main():
     model_parser.add_argument("--bool-parallel", action="store_true", help="Enable parallel evaluation.")
     model_parser.add_argument("--threshold", type=float, default=0.70, help="Initial R2 threshold.")
     model_parser.add_argument("--leave-out", nargs="*", default=[], help="Space-separated list of samples to leave out.")
-    feature_extraction = subparsers.add_parser("extractor", help="Run feature extraction - complete set - from input file",
-        description="Extract every descriptor named in an input file (the atom choices; visual_extractor writes one) for all the\n"
-                    ".feather files of a folder. Example:\n  descripytor extractor -i input.json -o features -f feathers/", formatter_class=raw)
-    conver_parser = subparsers.add_parser("logs_to_feather", help="Convert log files to feather files",
-        description="Convert a folder of Gaussian .log files to .feather files. Takes no options: it asks for the folder.")
-    cube_parser = subparsers.add_parser("cube", help="Calculates cube sterimol from cube files",
-        description="Sterimol from Gaussian cube files, written to cube_sterimol.csv. Takes no options: it asks for the folder and the atoms.")
-    sterimol_parser = subparsers.add_parser("sterimol", help="Calculate sterimol values from xyz files",
-        description="Sterimol for a folder of .xyz files. Takes no options: it asks for the folder, the atoms and the radii.")
+    feature_extraction = subparsers.add_parser("extractor", help="Extract every descriptor of an input file for a folder of .feather files",
+        description="Extract every descriptor named in an input file (the atom choices; the visual extractor's Save run config\n"
+                    "writes one) for all the .feather files of a folder. Writes NAME_<timestamp>.csv (the feature table) and\n"
+                    "NAME_<timestamp>_correlation_table.csv, and prints diagnostics (columns with missing values, near-duplicate columns).\n"
+                    "Example:\n  descripytor extractor -i input.json -o features -f feathers/", formatter_class=raw)
+    conver_parser = subparsers.add_parser("logs_to_feather", help="Convert Gaussian .log files to .feather files", formatter_class=raw,
+        description="Convert a folder of Gaussian .log files to .feather files (one per log).\n"
+                    "Without -f it asks for the folder, as before. Example:\n"
+                    "  descripytor logs_to_feather -f logs/ -o feathers/")
+    conver_parser.add_argument("-f", "--folder", default=None, help="Folder of .log files (asked for if omitted)")
+    conver_parser.add_argument("-o", "--output", default=None, help="Folder for the .feather files (default: <folder>/feather_files)")
+    cube_parser = subparsers.add_parser("cube", help="Sterimol from Gaussian cube files", formatter_class=raw,
+        description="Sterimol from the electron-density cube files of a folder, written to cube_sterimol.csv in that folder.\n"
+                    "Without -f or -a it asks for the folder and the atoms, as before.\n"
+                    "Atoms are 1-based: the two atoms of one axis joined by a comma, several axes separated by a space.\n"
+                    "Example:\n  descripytor cube -f cubes/ -a \"1,2 3,4\" -o my_cube_sterimol.csv")
+    cube_parser.add_argument("-f", "--folder", default=None, help="Folder of .cube files (asked for if omitted)")
+    cube_parser.add_argument("-a", "--atoms", default=None, help='Atoms, 1-based, e.g. "1,2" or "1,2 3,4" (asked for if omitted)')
+    cube_parser.add_argument("-o", "--output", default=None, help="CSV to write (default: cube_sterimol.csv in the folder)")
+    sterimol_parser = subparsers.add_parser("sterimol", help="Sterimol from .xyz files", formatter_class=raw,
+        description="Sterimol for a folder of .xyz files, written to xyz_sterimol.csv in that folder.\n"
+                    "Without -f or -a it asks for the folder, the atoms and the radii, as before.\n"
+                    "Atoms are 1-based: the two atoms of one axis joined by a comma, several axes separated by a space.\n"
+                    "Example:\n  descripytor sterimol -f xyz/ -a \"1,2 3,4\" -r CPK -o sterimol.csv")
+    sterimol_parser.add_argument("-f", "--folder", default=None, help="Folder of .xyz files (asked for if omitted)")
+    sterimol_parser.add_argument("-a", "--atoms", default=None, help='Atoms, 1-based, e.g. "1,2" or "1,2 3,4" (asked for if omitted)')
+    sterimol_parser.add_argument("-r", "--radii", default=None, type=lambda s: {"cpk": "CPK", "bondi": "bondi"}.get(s.lower(), s),
+                                 choices=["CPK", "bondi"], help="Atomic radii (default CPK)")
+    sterimol_parser.add_argument("-o", "--output", default=None, help="CSV to write (default: xyz_sterimol.csv in the folder)")
     pipeline_parser = subparsers.add_parser(
         "pipeline", help="SMILES -> structures -> chained cluster stages (GOAT/UMA/xTB/ORCA/Gaussian)", formatter_class=raw,
         description="Run a protocol on the cluster, one action at a time:\n"
@@ -462,9 +556,9 @@ def main():
     pipeline_parser.add_argument("--only", default=None, help="submit: comma-separated ids to submit")
     pipeline_parser.add_argument("--only-adopted", action="store_true", help="submit: only the ids in adopted.txt")
     pipeline_parser.add_argument("--all", action="store_true", help="retry: also failures the same input would repeat (structure, imaginary)")
-    feature_extraction.add_argument("-i", "--input", required=True, help="Path to input file.")
-    feature_extraction.add_argument("-o", "--output", required=True, help="Path to output file.")
-    feature_extraction.add_argument("-f", "--feather_directory", default=".", help="Directory of feather files set to extract features from.")
+    feature_extraction.add_argument("-i", "--input", required=True, help="Input .json file: the atoms and windows to extract (docs/WORKFLOW.md, 6.1)")
+    feature_extraction.add_argument("-o", "--output", required=True, help="Name of the output: writes NAME_<timestamp>.csv and NAME_<timestamp>_correlation_table.csv")
+    feature_extraction.add_argument("-f", "--feather_directory", default=".", help="Folder of .feather files to extract from (default: the current folder)")
 
     args = parser.parse_args()
     if args.command == "pipeline":
@@ -483,48 +577,11 @@ def main():
             open_browser=not args.no_browser,
         )
     elif args.command == "logs_to_feather":
-        _load_runtime_dependencies()
-        log_dir = input("Enter the path to the log files directory: ")
-        logs_to_feather(log_dir)
-        
-
+        run_logs_to_feather(args)
     elif args.command == "cube":
-        _load_runtime_dependencies()
-        while True:
-            cube_file_path = input("Enter the full path to directory with cube files: ")
-            base_atoms = input("Enter the atom indices: ")
-            base_atoms=convert_to_list_or_nested_list(base_atoms)
-            sterimol=cube_many(cube_file_path, base_atoms)
-            ## save to csv
-            # df=pd.DataFrame(sterimol.sterimol_df)
-            sterimol.sterimol_df.to_csv('cube_sterimol.csv')
-
-            another_dir = input("Do you want to input another directory? (yes/no): ").strip().lower()
-            if another_dir != 'yes':
-                break
+        run_cube(args)
     elif args.command == "sterimol":
-        _load_runtime_dependencies()
-        while True:
-            xyz_dir = input("Enter the path to the xyz files directory: ")
-            base_atoms = input("Enter the atom indices: ")
-            params = inspect.signature(Molecules_xyz.get_sterimol_df)
-            radii=list(params.parameters.values())[2].default
-            radius_input = input(f"Enter the radii (default: {radii}): ")
-            if radius_input=='':
-                radius_input=radii
-            base_atoms=convert_to_list_or_nested_list(base_atoms)
-            sterimol=Molecules_xyz(xyz_dir)
-            sterimol_df=sterimol.get_sterimol_df(base_atoms, radii=radius_input)
-            os.chdir(xyz_dir)
-            sterimol_df.to_csv('xyz_sterimol.csv')
-            print(sterimol_df.head())
-            print(f"Sterimol values saved to xyz_sterimol.csv in {xyz_dir}")
-
-            another_dir = input("Do you want to input another directory? (yes/no): ").strip().lower()
-            if another_dir != 'yes':
-                break
-
-            
+        run_sterimol(args)
     elif args.command == "model":
         # Prepare environment/import path & working dir
         n_jobs = resolve_n_jobs(args.n_jobs)

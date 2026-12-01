@@ -2,26 +2,24 @@
 
 Install with **conda + pip**.
 
-**Visual version** (diagrams on GitHub, or open in a browser and print to PDF): [docs/visual-guide.md](docs/visual-guide.md) · [docs/visual-guide.html](docs/visual-guide.html)
-
 ---
 
 ## A. conda + pip (recommended)
 
-Needs conda and Python 3.10 or 3.11.
+Needs conda and Python 3.9–3.11 (the automated tests run on 3.11).
 
 ```bash
 git clone https://github.com/Milo-group/DescriPyTor.git
 cd DescriPyTor
-conda create -n descripytor python=3.10
+conda create -n descripytor python=3.11
 conda activate descripytor
 pip install -e .
 descripytor visual_extractor
 ```
 
-Then open **http://127.0.0.1:7432** (the 3D picker).
+Then open **http://127.0.0.1:7432** (the visual extractor).
 
-In the picker: **Use example set** → **Apply example picks** → **Extract CSV**. If port 7432 is already in use, stop the old GUI (the command prints a PID) and retry, then hard-refresh (Ctrl+F5).
+In the visual extractor: **Use example set** → **Apply example picks** → **Extract CSV**. If port 7432 is already in use, stop the old GUI (the command prints a PID) and retry, then hard-refresh (Ctrl+F5).
 
 If RDKit fails on pip:
 
@@ -39,7 +37,7 @@ Then run the GUI server again.
 
 Example molecules ship with the package (10 substituted benzenes, including `basic.feather`). A second set of 18 Baptiste products is also bundled.
 
-**In the picker:** set the feather folder (or **Use example set**), click atoms, then **Extract CSV**. Atom numbers are **1-based** (Gaussian style). The viewer loads `basic.feather` from the example set.
+**In the visual extractor:** set the feather folder (or **Use example set**), click atoms, then **Extract CSV**. Atom numbers are **1-based** (Gaussian style). The viewer loads `basic.feather` from the example set.
 
 **Python**
 
@@ -57,11 +55,13 @@ print(mols.success_molecules)
 descripytor extractor -i Getting_started_with_examples/input_example.json -o features -f descripytor/examples/feather_example
 ```
 
-Gaussian `.log` files → feathers first:
+Gaussian `.log` files → feathers first (without `-f` it asks for the folder):
 
 ```bash
-descripytor logs_to_feather
+descripytor logs_to_feather -f logs/ -o feathers/
 ```
+
+The input file is what the visual extractor's **Save run config** button writes; `-f` is the feather folder (default: the current folder). Every command and flag: `descripytor --help`.
 
 ---
 
