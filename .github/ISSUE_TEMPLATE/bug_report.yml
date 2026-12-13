@@ -1,0 +1,52 @@
+name: Bug report
+description: Something gave an error or a wrong value
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: DescriPyTor version
+      description: Output of `pip show descripytor` (the Version line)
+      placeholder: "0.5.5"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Operating system and Python version
+      placeholder: "Windows 11, Python 3.11"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: What you ran
+      description: The exact command, or the Python code, or which button in the visual extractor
+      render: shell
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input file type
+      options:
+        - Gaussian .log
+        - ORCA output
+        - .xyz
+        - .cube
+        - .feather
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: Paste the full error message. If a value looks wrong, say which descriptor, which atoms, and the value you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: If you can, attach a small input file that shows the problem (zip it if GitHub refuses the extension).
