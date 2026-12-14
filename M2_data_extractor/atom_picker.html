@@ -221,10 +221,10 @@ if (typeof $3Dmol === "undefined") {
      (previously required ~820px combined before wrapping to one column). */
   .wrap {
     display:grid;
-    grid-template-columns:minmax(300px,1.15fr) minmax(290px,1fr);
+    grid-template-columns:var(--leftCols, minmax(300px,1.15fr)) minmax(290px,1fr);      /* --leftCols: the width the user dragged the view to */
     gap:16px; padding:20px 20px 8px; align-items:start;
   }
-  #leftCol  { display:flex; flex-direction:column; gap:10px; }
+  #leftCol  { display:flex; flex-direction:column; gap:6px; position:relative; min-width:0; }
   #rightCol { display:flex; flex-direction:column; gap:14px; max-height:calc(100vh - 74px); overflow-y:auto; padding-right:4px; }
   #rightCol::-webkit-scrollbar { width:4px; }
   #rightCol::-webkit-scrollbar-track { background:transparent; }
@@ -234,7 +234,7 @@ if (typeof $3Dmol === "undefined") {
   /* ── Viewer card ── */
   #viewer-card {
     position:relative; width:100%;
-    height:min(calc(100vh - 130px),820px); min-height:560px;
+    height:var(--vcH, max(560px, calc(100vh - 100px))); min-height:420px;      /* --vcH: the height the user dragged it to */
     background:#ffffff;
     border:1px solid rgba(255,255,255,.95);
     border-radius:var(--r-xl);
@@ -242,7 +242,7 @@ if (typeof $3Dmol === "undefined") {
     overflow:hidden;
     display:flex; flex-direction:column;      /* the 3D view takes what the feature bar and the toolbar leave */
   }
-  #pickerStage { width:100%; flex:1 1 auto; min-height:0; position:relative; z-index:0; overflow:hidden; }
+  #pickerStage { width:100%; flex:1 1 auto; min-height:220px; position:relative; z-index:0; overflow:hidden; }
   /* ── Feature bar: what is drawn on the molecule, under the 3D view ── */
   .feat-bar {
     display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:0 0 auto;
@@ -344,6 +344,30 @@ if (typeof $3Dmol === "undefined") {
     border-radius:0 0 var(--r-xl) var(--r-xl);
   }
   .viewer-toolbar label { font-size:12px; color:var(--muted); }
+  .viewer-toolbar { gap:6px; padding:7px 12px; }
+  .viewer-toolbar .micro-btn, .viewer-toolbar .fb-btn { min-height:28px; padding:3px 11px; font-size:12px; line-height:1.2; }
+  .tb-menu { position:relative; }
+  .tb-menu > summary { list-style:none; cursor:pointer; display:inline-flex; align-items:center; user-select:none; }
+  .tb-menu > summary::-webkit-details-marker { display:none; }
+  .tb-menu[open] > summary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .tb-pop { position:absolute; left:0; bottom:calc(100% + 8px); z-index:30; min-width:240px; max-width:min(340px, 86vw); display:flex; flex-direction:column; align-items:flex-start; gap:8px;
+    padding:10px 12px; background:#fff; border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow-lg); }
+  .tb-pop > button { width:100%; text-align:left; }
+  .tb-line { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  /* the three panels under the figure: their titles share one row; an open one takes the full row below, and scrolls */
+  .tool-drawer { display:flex; flex-wrap:wrap; align-items:flex-start; gap:0 18px; flex:0 1 auto; min-height:0; max-height:44%; overflow:auto; padding:2px 16px 0; border-top:1px solid rgba(0,0,0,.06); }
+  .tool-drawer .vals-list { margin:0 0 4px; }
+  .tool-drawer .vals-list[open] { flex:1 1 100%; order:2; }
+  /* drag handles: the bottom edge sets the height, the edge between the columns sets the width (double-click: back to the default) */
+  .v-grip { flex:0 0 auto; height:10px; cursor:ns-resize; border-radius:6px; touch-action:none; position:relative; }
+  .v-grip::after { content:""; position:absolute; left:50%; top:3px; width:56px; margin-left:-28px; height:4px; border-radius:2px; background:rgba(0,0,0,.18); }
+  .v-grip:hover::after, .v-grip.drag::after { background:var(--blue); }
+  .c-grip { position:absolute; top:24px; bottom:24px; right:-13px; width:10px; cursor:col-resize; border-radius:6px; z-index:5; touch-action:none; }
+  .c-grip::after { content:""; position:absolute; top:50%; left:3px; height:56px; margin-top:-28px; width:4px; border-radius:2px; background:rgba(0,0,0,.18); }
+  .c-grip:hover::after, .c-grip.drag::after { background:var(--blue); }
+  body.v-dragging, body.v-dragging * { user-select:none !important; cursor:inherit; }
+  body.v-dragging #pickerStage { pointer-events:none; }      /* the figure's frame would swallow the drag */
+  @media (max-width:680px) { .c-grip { display:none; } .tb-pop { position:static; margin-top:4px; box-shadow:none; max-width:100%; } }
   .viewer-toolbar input[type=file] { font-size:11.5px; }
   /* ── Molecule info badge ── */
   .mol-info-badge {
@@ -1060,12 +1084,6 @@ if (typeof $3Dmol === "undefined") {
         <button type="button" class="fb-btn" id="fbNext" title="The next one alone (])" aria-label="Next feature alone">&#9654;</button>
         <button type="button" class="fb-btn" id="fbAll" title="Stack every feature: all Sterimol pairs and dipole frames together">All</button>
         <button type="button" class="fb-btn" id="fbNone" title="Hide every feature; the picks stay">Hide</button>
-        <button type="button" class="fb-btn" id="fbNames" aria-pressed="true" title="Names beside the drawn features (B1, r 1–3, ∠ 1-2-3)">Names</button>
-        <button type="button" class="fb-btn" id="fbValues" aria-pressed="true" title="Values beside the drawn features (1.70 Å, 121.0°)">Values</button>
-        <label class="fb-size" title="Size of the labels on the figure (also in screenshots and the explorer link)">Aa
-          <input type="range" id="fbLabelSize" min="0.8" max="2" step="0.1" value="1" aria-label="Label size"></label>
-        <button type="button" class="fb-btn" id="fbOpen" title="Open this picture in the feature explorer, with every control (or double-click empty space in the view)">Explorer &#8599;</button>
-        <button type="button" class="fb-btn" id="fbHelp" aria-expanded="false" aria-controls="fbHelpPanel" title="Mouse and keyboard help (?)" aria-label="Help">?</button>
       <div id="fbHelpPanel" class="fb-help" role="region" aria-label="Mouse and keyboard help" hidden>
         <div><b>Mouse</b>
           <ul>
@@ -1080,7 +1098,8 @@ if (typeof $3Dmol === "undefined") {
             <li><b>Stack</b>: each chip turns its feature on or off; <b>One at a time</b>: a chip shows its feature alone</li>
             <li><b>Shift-click</b> a chip: only that one</li>
             <li>The menus beside Sterimol, Dipole and Charges choose the pair, the frame, where the arrow starts, the charge type</li>
-            <li><b>Names</b> and <b>Values</b> hide either half of the labels; <b>Aa</b> sets their size</li>
+            <li><b>View&hellip;</b> (under the figure): <b>Names</b> and <b>Values</b> hide either half of the labels, <b>Aa</b> sets their size, plus index labels, hydrogens, rings and Clean view. <b>Load&hellip;</b>: a file, basic.feather or pasted XYZ</li>
+            <li>Drag the figure's bottom edge, or the edge between the two columns, to resize it (double-click: default size); it is kept</li>
             <li><b>Values on the figure</b>, under the bar: every drawn value as text, to read or copy</li>
             <li><b>Across the folder</b>: each column of the last extracted table, one dot per molecule, coloured by the measured output; click a dot to open that molecule.
               Conformers named <i>molecule__id</i> group into molecules, with ICC per column. <b>Compare</b> lists what differs most between two molecules and overlays them in 3D</li>
@@ -1098,6 +1117,7 @@ if (typeof $3Dmol === "undefined") {
           </ul></div>
       </div>
       </div>
+      <div id="toolDrawer" class="tool-drawer">
       <details id="valsList" class="vals-list">
         <summary>Values on the figure <span id="valsCount"></span>
           <button type="button" class="fb-btn" id="valsCopy" title="Copy the list as tab-separated text (paste into a spreadsheet)">Copy</button></summary>
@@ -1127,22 +1147,38 @@ if (typeof $3Dmol === "undefined") {
           <input type="text" id="stericZ" size="9" placeholder="bonded" aria-label="Atoms the z axis points away from" /></label></div>
         <div id="stericBody"></div>
       </details>
-      <div class="viewer-toolbar">
-        <span id="fileInputWrap" style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <label for="loadFileBtn" style="font-size:12.5px;font-weight:500;color:#415165;">Load structure:</label>
-        <input type="file" id="fileInput" hidden />
-        <button type="button" id="loadFileBtn" title="Open a .xyz, .feather, .json, Gaussian .log or ORCA .out file">Load file…</button>
-        <button type="button" id="loadExampleMolBtn" title="Load the bundled basic.feather into the 3D view: the parent molecule (X = H) of the bundled set of 10 substituted benzenes">Load basic.feather</button>
-        </span>
-        <button type="button" id="pasteBtn">Paste XYZ&hellip;</button>
-        <label for="labelToggle"><input type="checkbox" id="labelToggle" checked /> index labels</label>
-        <label class="small" for="viewH" title="Hydrogens drawn">H <select id="viewH"><option value="all">all</option><option value="polar">polar only</option><option value="none">none</option></select></label>
-        <label class="small" for="viewPicks" title="Which picks are ringed on the molecule">rings <select id="viewPicks"><option value="active">field being picked</option><option value="all">every field, by colour</option><option value="none">none</option></select></label>
-        <button class="micro-btn" type="button" id="viewClean" aria-pressed="false" title="Only the molecule: no rings, drawings or labels (C)">Clean view</button>
-        <span style="flex:1"></span>
+      </div>
+      <div class="viewer-toolbar" id="viewerToolbar" role="toolbar" aria-label="Load a structure, the view, and tools">
+        <details class="tb-menu" id="menuLoad">
+          <summary class="micro-btn" title="Load a structure into the 3D view">Load&hellip;</summary>
+          <div class="tb-pop">
+            <input type="file" id="fileInput" hidden />
+            <button type="button" id="loadFileBtn" title="Open a .xyz, .feather, .json, Gaussian .log or ORCA .out file">Load file…</button>
+            <button type="button" id="loadExampleMolBtn" title="Load the bundled basic.feather into the 3D view: the parent molecule (X = H) of the bundled set of 10 substituted benzenes">Load basic.feather</button>
+            <button type="button" id="pasteBtn">Paste XYZ&hellip;</button>
+          </div>
+        </details>
+        <details class="tb-menu" id="menuView">
+          <summary class="micro-btn" title="Labels, hydrogens, rings, text size, clean view">View&hellip;</summary>
+          <div class="tb-pop">
+            <div class="tb-line"><button type="button" class="fb-btn" id="fbNames" aria-pressed="true" title="Names beside the drawn features (B1, r 1–3, ∠ 1-2-3)">Names</button>
+              <button type="button" class="fb-btn" id="fbValues" aria-pressed="true" title="Values beside the drawn features (1.70 Å, 121.0°)">Values</button>
+              <label class="fb-size" title="Size of the labels on the figure (also in screenshots and the explorer link)">Aa
+          <input type="range" id="fbLabelSize" min="0.8" max="2" step="0.1" value="1" aria-label="Label size"></label></div>
+            <label for="labelToggle"><input type="checkbox" id="labelToggle" checked /> index labels</label>
+            <div class="tb-line">
+              <label class="small" for="viewH" title="Hydrogens drawn">H <select id="viewH"><option value="all">all</option><option value="polar">polar only</option><option value="none">none</option></select></label>
+              <label class="small" for="viewPicks" title="Which picks are ringed on the molecule">rings <select id="viewPicks"><option value="active">field being picked</option><option value="all">every field, by colour</option><option value="none">none</option></select></label>
+            </div>
+            <button class="micro-btn" type="button" id="viewClean" aria-pressed="false" title="Only the molecule: no rings, drawings or labels (C)">Clean view</button>
+          </div>
+        </details>
         <button class="micro-btn" type="button" id="measureBtn" aria-label="Measure distances and angles" title="Measurement mode (M) — click 2 atoms for distance, 3 for angle">Measure</button>
         <button class="micro-btn" type="button" id="recenterBtn" aria-label="Recenter view" title="Recenter view (R)">Recenter</button>
         <button class="micro-btn" type="button" id="screenshotBtn" aria-label="Download the picture (SVG)" title="Download the picture (SVG)">Screenshot</button>
+        <span style="flex:1"></span>
+        <button type="button" class="fb-btn" id="fbOpen" title="Open this picture in the feature explorer, with every control (or double-click empty space in the view)">Explorer &#8599;</button>
+        <button type="button" class="fb-btn" id="fbHelp" aria-expanded="false" aria-controls="fbHelpPanel" title="Mouse and keyboard help (?)" aria-label="Help">?</button>
       </div>
       <div id="measureReadout">
         <span id="msrText"></span>
@@ -4488,9 +4524,26 @@ $("fileInput").onchange = e => {
 };
 if ($("loadFileBtn")) $("loadFileBtn").onclick = () => $("fileInput") && $("fileInput").click();
 if ($("loadExampleMolBtn")) $("loadExampleMolBtn").onclick = () => loadExampleMolecule();
+/* a pasted block is checked before it replaces the molecule: a header line is optional, every atom line is "El x y z" with numbers */
+function checkPastedXyz(text) {
+  let lines = String(text).trim().split(/\r?\n/).filter((l, i) => i < 2 || l.trim());
+  if (!/^\d+$/.test((lines[0] || "").trim())) lines = [String(lines.length), "pasted", ...lines];      // coordinates only
+  const n = parseInt(lines[0], 10), atoms = lines.slice(2);
+  if (!n || atoms.length < n) return { error: `The block says ${n || 0} atoms but has ${atoms.length} atom lines (El x y z).` };
+  for (let i = 0; i < n; i++) {
+    const p = atoms[i].trim().split(/\s+/);
+    if (p.length < 4 || !/^[A-Za-z]{1,2}$/.test(p[0]) || p.slice(1, 4).some(v => !Number.isFinite(+v)))
+      return { error: `Atom line ${i + 1} is not "El x y z" with numbers: ${atoms[i].trim().slice(0, 40)}` };
+  }
+  return { xyz: [lines[0], lines[1], ...atoms.slice(0, n)].join("\n") };
+}
 $("pasteBtn").onclick = () => {
   const t = prompt("Paste an XYZ block (line1=atom count, line2=comment, then 'El x y z'):");
-  if (t && t.trim()) showMolecule(t, null, null);
+  if (!t || !t.trim()) return;
+  const r = checkPastedXyz(t);
+  if (r.error) { setExtractStatus("Paste XYZ: " + r.error + " The molecule on screen is unchanged.", "bad"); return; }
+  showMolecule(r.xyz, null, null);
+  setExtractStatus(`Loaded the pasted block (${nAtoms} atoms) into the 3D view.`, "ok");
 };
 if ($("recenterBtn")) $("recenterBtn").onclick = () => recenterViewer();
 document.querySelectorAll(".tabs button").forEach(b =>
@@ -4750,7 +4803,7 @@ function syncFeatBar() {
   box.querySelectorAll("[data-sub]").forEach(s => { const v = subNow[s.dataset.sub](); if ([...s.options].some(o => o.value === v)) s.value = v; });
   document.querySelectorAll("#featBar [data-mode]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.mode === VIEW.featMode)));
   const items = featItems(), k = featAt(items);
-  $("fbSolo").textContent = one ? (k >= 0 ? `${items[k].name} · ${k + 1}/${items.length}` : `${items.length} steps`)
+  $("fbSolo").textContent = one ? (k >= 0 ? `${items[k].name} · ${k + 1}/${items.length}` : `${items.length} step${items.length === 1 ? "" : "s"}`)
     : `${av.filter(f => $(f.id).checked).length} of ${av.length} shown`;
   ["fbPrev", "fbNext", "fbAll", "fbNone"].forEach(id => { $(id).disabled = !av.length; });
   $("fbNames").setAttribute("aria-pressed", String(VIEW.names !== false));
@@ -8084,6 +8137,41 @@ function featHelp(open) {
 }
 if ($("fbHelp")) $("fbHelp").onclick = () => featHelp();
 if ($("fbOpen")) $("fbOpen").onclick = () => openExplorer();
+/* ── The 3D view is resizable: drag its bottom edge (height) or the edge between the columns (width); kept across reloads ── */
+(function () {
+  const KEY = "descripytorViewSize", card = $("viewer-card"), wrap = $("mainWrap"), left = $("leftCol");
+  if (!card || !wrap || !left) return;
+  let sz = {};
+  try { sz = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_) { sz = {}; }
+  const apply = () => {
+    if (sz.h) card.style.setProperty("--vcH", Math.max(420, sz.h) + "px"); else card.style.removeProperty("--vcH");
+    if (sz.w) wrap.style.setProperty("--leftCols", "minmax(300px, min(" + Math.max(320, sz.w) + "px, calc(100% - 306px)))"); else wrap.style.removeProperty("--leftCols");
+  };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sz)); } catch (_) {} };
+  const grip = (id, cls, onMove) => {
+    const g = document.createElement("div");
+    g.id = id; g.className = cls; g.setAttribute("role", "separator");
+    g.title = "Drag to resize the 3D view (double-click: default size)";
+    g.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add("drag"); document.body.classList.add("v-dragging");
+      const x0 = e.clientX, y0 = e.clientY, w0 = card.getBoundingClientRect().width, h0 = card.getBoundingClientRect().height;
+      const move = (ev) => { onMove(ev.clientX - x0, ev.clientY - y0, w0, h0); apply(); };
+      const up = () => { g.classList.remove("drag"); document.body.classList.remove("v-dragging"); g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up); save(); };
+      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+    });
+    g.addEventListener("dblclick", () => { sz = {}; apply(); save(); });
+    return g;
+  };
+  card.after(grip("vGrip", "v-grip", (dx, dy, w0, h0) => { sz.h = Math.round(Math.min(Math.max(h0 + dy, 420), 2400)); }));
+  left.appendChild(grip("cGrip", "c-grip", (dx, dy, w0) => { sz.w = Math.round(Math.min(Math.max(w0 + dx, 320), wrap.clientWidth - 306)); }));
+  apply();
+  // a menu of the toolbar closes when something else is clicked, or on Escape
+  document.addEventListener("click", (e) => { document.querySelectorAll(".tb-menu[open]").forEach((m) => { if (!m.contains(e.target) || (m.id === "menuLoad" && e.target.closest(".tb-pop button"))) m.open = false; }); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll(".tb-menu[open]").forEach((m) => { m.open = false; }); });
+  $("viewerToolbar").addEventListener("keydown", (e) => {   // Enter and Space press the button in hand, not the picker's Enter (commit group)
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest("button, summary")) e.stopPropagation();
+  });
+})();
 </script>
 </body>
 </html>

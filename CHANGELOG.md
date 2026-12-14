@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.6
+
+- **The visual extractor's 3D view is resizable and tidier.** It fills the window and can be dragged to any size (bottom edge: height; edge between the
+  columns: width; double-click for the default); the size is kept and the figure refits. The controls are grouped: Show (feature chips with their menus),
+  the three panels under the figure on one row, and one toolbar with Load..., View... (Names, Values, Aa, index labels, H, rings, Clean view), Measure,
+  Recenter, Screenshot, Explorer and ?. No control was removed; the keys are unchanged.
+- **Paste XYZ is checked** before it replaces the molecule: a bad block is named and the molecule stays (it used to leave an empty view and a console
+  error). A block without the atom-count line is accepted. "1 steps" reads "1 step", and `/favicon.ico` no longer logs a 404.
+
 ## 0.5.5 — 2026-12-01
 
 - **Dipole frames take 1-based atom numbers on every selector** (`dipole_utils.atoms_to_zero_based`). The old code

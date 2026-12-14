@@ -896,3 +896,7 @@ def test_short_angle_names_renames_only_angle_columns():
     dx = gs._load_descriptor_extractor()
     df = pd.DataFrame([[1.0, 2.0, 3.0, 4.0]], columns=["0_angle_[3, 1, 2]", "0_dihedral_[2, 1, 4, 7]", "B1_1-2", "0_angle_x"])
     assert list(dx.short_angle_names(df).columns) == ["angle_3-1-2", "dihedral_2-1-4-7", "B1_1-2", "0_angle_x"]
+
+
+def test_no_favicon_is_not_a_404(client):
+    assert client.get("/favicon.ico").status_code == 204

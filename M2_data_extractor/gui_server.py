@@ -247,6 +247,12 @@ def root():
     return redirect("/visual")
 
 
+@app.route("/favicon.ico")
+def favicon():
+    """No icon: an empty answer, so the browser's request is not a 404 in the console."""
+    return "", 204
+
+
 @app.route("/visual_extractor")
 def visual_extractor():
     """The picker under its command's name: the two pages link to each other by /visual_extractor and /feature_explorer."""
